@@ -1,0 +1,109 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+  <title>星河凝树 · Cosmic Crystal Christmas Tree</title>
+  <link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'><text y='26' font-size='26'>🎄</text></svg>" />
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Allura&family=Cormorant+Garamond:ital,wght@1,500;1,600&family=JetBrains+Mono:wght@300;400&family=Ma+Shan+Zheng&display=swap" rel="stylesheet" />
+  <link rel="stylesheet" href="./style.css" />
+  <script>
+    if (/[?&]clean=1/.test(location.search)) document.documentElement.classList.add('is-clean');
+  </script>
+  <script type="importmap">
+    {
+      "imports": {
+        "three": "https://cdn.jsdelivr.net/npm/three@0.170.0/build/three.module.js",
+        "three/addons/": "https://cdn.jsdelivr.net/npm/three@0.170.0/examples/jsm/"
+      }
+    }
+  </script>
+</head>
+<body>
+  <canvas id="scene"></canvas>
+
+  <!-- 左上角极简电影时间轴微标（不遮挡核心视觉，按 H 可一键纯享清屏） -->
+  <header class="hud-top-left hud-fade" id="phase-hud">
+    <div class="hud-brand">
+      <span class="hud-dot"></span>
+      <span class="hud-file">cosmos-tree.gl</span>
+      <span class="hud-clock" id="hud-clock">00.0s</span>
+    </div>
+    <div class="hud-bar">
+      <div class="hud-bar-fill" id="hud-bar-fill"></div>
+    </div>
+    <div class="hud-phase" id="hud-phase">01 · 银盘地平线</div>
+    <div class="hud-desc" id="hud-desc">赤道平视星系盘 · 光谱彩虹晕环</div>
+  </header>
+
+  <!-- 右上角纯享清屏与声音快捷开关 -->
+  <div class="hud-top-right">
+    <button id="audio-btn" class="pill-mini hud-fade" type="button" title="切换星际水晶八音盒声景">♪ 星音</button>
+    <button id="wish-toggle-btn" class="pill-mini hud-fade" type="button" title="显示或隐藏星空祝福语">✦ 寄语</button>
+    <button id="clean-btn" class="pill-mini" type="button" title="零 UI 纯享清屏模式 (快捷键 H)">纯享清屏 [H]</button>
+  </div>
+
+  <!-- 左侧留白区唯美星空浮雕寄语（终章 9.2s 后悄然浮现，不遮挡中央水晶神树，可随时一键隐藏） -->
+  <section class="wish-card hud-fade" id="wish-card" aria-label="Christmas Wish">
+    <h1 class="wish-title" id="wish-title">Merry Christmas</h1>
+    <div class="wish-lines" id="wish-lines"></div>
+    <p class="wish-en" id="wish-en"></p>
+    <p class="wish-tip" id="wish-tip">✦ 轻触深空放飞许愿彗星 · 拖拽 360° 环游星河</p>
+  </section>
+
+  <!-- 底部悬浮星际毛玻璃控制台 -->
+  <nav class="cosmos-dock hud-fade" id="cosmos-dock" aria-label="Cosmic Controls">
+    <button id="replay-btn" class="dock-btn" type="button" title="从 00:00 星系地平线重新播放六幕史诗运镜">↻ 重播大片</button>
+
+    <button id="wish-fire-btn" class="dock-btn is-accent" type="button" title="发射超新星许愿彗星点亮树顶星云天球">✦ 放飞许愿星</button>
+
+    <div class="dock-morph" title="实时推演：旋转星系漩涡 ⇄ 七重水晶圣诞树">
+      <span class="dock-label">星漩</span>
+      <input id="morph-slider" type="range" min="0" max="1000" value="1000" />
+      <span class="dock-label">神树</span>
+    </div>
+
+    <div class="dock-themes" role="group" aria-label="宇宙光谱主题">
+      <button class="theme-dot is-active" data-theme="opal" style="--dot-a:#7dd3fc;--dot-b:#fde047;--dot-c:#f472b6" title="星河欧泊 (1:1 原片配色)"></button>
+      <button class="theme-dot" data-theme="gold" style="--dot-a:#fef08a;--dot-b:#f59e0b;--dot-c:#fb923c" title="流金超新星"></button>
+      <button class="theme-dot" data-theme="aurora" style="--dot-a:#67e8f9;--dot-b:#38bdf8;--dot-c:#818cf8" title="极夜冰蓝"></button>
+      <button class="theme-dot" data-theme="rose" style="--dot-a:#fbcfe8;--dot-b:#f472b6;--dot-c:#c084fc" title="星云粉钻"></button>
+    </div>
+
+    <button id="mode-btn" class="dock-btn" type="button" title="切换『永续自由漫游』与『原片15s黑场循环』">漫游态</button>
+    <button id="customize-btn" class="dock-btn" type="button" title="定制专属圣诞星空寄语与分享链接">✎ 定制分享</button>
+    <button id="record-btn" class="dock-btn" type="button" title="录制 15 秒高清大片视频 (WebM)">● 录制</button>
+  </nav>
+
+  <!-- 定制专属星空祝福与分享链接弹窗 -->
+  <div class="modal-mask" id="wish-modal" aria-hidden="true">
+    <div class="modal-card" role="dialog" aria-labelledby="modal-title">
+      <div class="modal-header">
+        <span class="modal-title" id="modal-title">✦ 定制专属星河水晶圣诞树</span>
+        <button class="modal-close" id="modal-close" type="button" aria-label="关闭">×</button>
+      </div>
+      <label class="modal-field">
+        <span>艺术主标题</span>
+        <input id="input-title" type="text" maxlength="40" placeholder="Merry Christmas" />
+      </label>
+      <label class="modal-field">
+        <span>星空祝福诗句（每行一句，建议 2~4 行）</span>
+        <textarea id="input-lines" rows="3" maxlength="140" placeholder="我不懂代码的浪漫，&#10;但我把整片星河凝成圣诞树送给你。&#10;愿你眼底有星辰，岁岁常欢愉。"></textarea>
+      </label>
+      <label class="modal-field">
+        <span>英文星际跋文</span>
+        <input id="input-en" type="text" maxlength="76" placeholder="From stardust vortex to eternal crystal light." />
+      </label>
+      <div class="modal-actions">
+        <button id="btn-apply-wish" class="modal-btn is-ghost" type="button">立即应用预览</button>
+        <button id="btn-copy-link" class="modal-btn is-primary" type="button">复制专属分享链接</button>
+      </div>
+      <p class="modal-status" id="modal-status"></p>
+    </div>
+  </div>
+
+  <script type="module" src="./src/main.js"></script>
+</body>
+</html>
