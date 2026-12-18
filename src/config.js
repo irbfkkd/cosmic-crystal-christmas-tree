@@ -1,7 +1,8 @@
 /**
  * 1:1 原片配置
  * 支持调试参数：
- *   ?t=10.0          定格在指定秒数（0.0 ~ 15.0）
+ *   ?t=14.5          定格在指定秒数（0.0 ~ 15.0+）
+ *   ?loop=1          开启 15s 自动循环模式（默认结束后永久定格观赏整棵神树）
  *   ?quality=low|medium|high
  */
 
@@ -39,6 +40,7 @@ export const THEMES = {
 
 export const CONFIG = {
   loopDuration: 15.0,
+  loop: params.get('loop') === '1',
   themeKey: 'opal',
   quality,
   particleScale: quality === 'low' ? 0.55 : quality === 'medium' ? 0.78 : 1.0,

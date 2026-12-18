@@ -210,8 +210,7 @@ const SPLINE_NODES = [
   { t: 11.48, pos: [0.0,  6.06,  2.18], look: [0.0, 6.55, 0.0], roll:  0.00, fov: 48 }, // s83_3~4 (00:11.1~11.5 巨型星云玻璃球填满半屏!)
   { t: 12.10, pos: [0.0,  5.98,  2.58], look: [0.0, 6.48, 0.0], roll:  0.00, fov: 48 }, // s83_5 (00:12.09 满屏360°太阳神光爆发!)
   { t: 12.88, pos: [0.0,  4.30,  5.45], look: [0.0, 5.15, 0.0], roll:  0.00, fov: 47 }, // s83_6~7 (00:12.6~13.1 史诗拉远揭示上层树冠)
-  { t: 14.20, pos: [0.0,  1.88,  9.95], look: [0.0, 3.42, 0.0], roll:  0.00, fov: 46 }, // s83_9 (00:14.1 完整七层银钻圣诞树全景!)
-  { t: 15.00, pos: [0.0,  1.84, 10.22], look: [0.0, 3.40, 0.0], roll:  0.00, fov: 46 }, // s83_10 (00:14.6~15.0 盛景定格并无缝循环)
+  { t: 14.35, pos: [0.0,  1.88, 10.05], look: [0.0, 3.42, 0.0], roll:  0.00, fov: 46 }, // s83_9~10 (00:14.35+ 完整七层银钻圣诞树全景定格!)
 ];
 
 const posCurve = new THREE.CatmullRomCurve3(
@@ -263,6 +262,15 @@ function evalScalar(t, key) {
 
 const tmpCamPos = new THREE.Vector3();
 const tmpLookAt = new THREE.Vector3();
+const replayBtn = document.getElementById('replay-btn');
+
+// 定格观赏全景树后的轻盈 3D 鼠标/触控视差微倾（同 pink-crystal-christmas-tree 丝滑手感！）
+const pointerTarget = { x: 0, y: 0 };
+const pointerSmooth = { x: 0, y: 0 };
+window.addEventListener('pointermove', (e) => {
+  pointerTarget.x = (e.clientX / Math.max(window.innerWidth, 1) - 0.5) * 2;
+  pointerTarget.y = (e.clientY / Math.max(window.innerHeight, 1) - 0.5) * 2;
+});
 
 function sampleCamera(t) {
   const aspect = window.innerWidth / Math.max(window.innerHeight, 1);
@@ -271,6 +279,19 @@ function sampleCamera(t) {
   posCurve.getPoint(u, tmpCamPos);
   lookCurve.getPoint(u, tmpLookAt);
   tmpCamPos.z *= portraitZScale;
+
+  // 14.35s 到达全景神树后，相机永久定格守望整棵树：叠加极轻柔的呼吸微晃 + 鼠标/手指 3D 视差微倾！
+  const holdWeight = smoothstep(14.1, 15.4, t);
+  if (holdWeight > 0.001) {
+    const idleTime = Math.max(0, t - 14.1);
+    const interactiveW = CONFIG.fixedTime !== null ? 0 : holdWeight;
+    pointerSmooth.x += (pointerTarget.x - pointerSmooth.x) * 0.05;
+    pointerSmooth.y += (pointerTarget.y - pointerSmooth.y) * 0.05;
+
+    tmpCamPos.x += Math.sin(idleTime * 0.32) * 0.14 * holdWeight + pointerSmooth.x * 0.52 * interactiveW;
+    tmpCamPos.y += Math.cos(idleTime * 0.25) * 0.06 * holdWeight - pointerSmooth.y * 0.28 * interactiveW;
+  }
+
   return {
     pos: tmpCamPos,
     look: tmpLookAt,
@@ -326,9 +347,9 @@ function renderFrame(t) {
   lensPass.uniforms.uShockBandLower.value = shockBandLower;
   lensPass.uniforms.uCornerPrism.value = cornerPrism;
   lensPass.uniforms.uAberration.value = 0.0012 + warpAmount * 0.0020 + bangFlash * 0.0032;
-  // 仅在自动循环的最后 0.28s 轻柔淡入黑场，无缝衔接 00:00.00 纯黑奇点！
+  // 默认结束后永久定格观赏整棵神树（不黑屏）；仅在 ?loop=1 时于 15.0s 尾端淡黑无缝循环！
   lensPass.uniforms.uBlackFade.value =
-    CONFIG.fixedTime === null ? easeInOutCubic(rangeProgress(t, 14.72, 15.00)) : 0.0;
+    CONFIG.fixedTime === null && CONFIG.loop ? easeInOutCubic(rangeProgress(t, 14.72, 15.00)) : 0.0;
 
   bigBang.update(t);
   backdrop.update(t, warpAmount, cosmosVis);
@@ -338,12 +359,33 @@ function renderFrame(t) {
   orb.update(t, morph);
 
   composer.render();
+
+  if (replayBtn) {
+    const showReplay = t >= 14.8 && !CONFIG.loop && CONFIG.fixedTime === null;
+    replayBtn.classList.toggle('is-visible', showReplay);
+  }
 }
 
 function animate(now) {
   requestAnimationFrame(animate);
-  const t = CONFIG.fixedTime !== null ? CONFIG.fixedTime : ((now - startMs) / 1000) % CONFIG.loopDuration;
+  let t;
+  if (CONFIG.fixedTime !== null) {
+    t = CONFIG.fixedTime;
+  } else {
+    t = (now - startMs) / 1000;
+    if (CONFIG.loop) {
+      t = t % CONFIG.loopDuration;
+    }
+  }
   renderFrame(t);
+}
+
+if (replayBtn) {
+  replayBtn.addEventListener('click', () => {
+    CONFIG.fixedTime = null;
+    startMs = performance.now();
+    replayBtn.classList.remove('is-visible');
+  });
 }
 
 window.addEventListener('resize', () => {
