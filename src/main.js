@@ -5,31 +5,29 @@ import { UnrealBloomPass } from 'three/addons/postprocessing/UnrealBloomPass.js'
 import { OutputPass } from 'three/addons/postprocessing/OutputPass.js';
 import { ShaderPass } from 'three/addons/postprocessing/ShaderPass.js';
 
-import { CONFIG, THEMES } from './config.js';
+import { CONFIG } from './config.js';
 import {
   clamp,
-  computeAutoMorph,
   easeInOutCubic,
-  lerp,
   rangeProgress,
+  smootherstep,
   smoothstep,
 } from './timeline.js';
 import {
-  createAnamorphicBeamTexture,
-  createJewelGlintTexture,
-  createNebulaDustTexture,
-  createSoftGlowTexture,
-  createSunburstRaysTexture,
-  createVolumetricMistTexture,
+  createAnamorphicStreakTexture,
+  createDiamondGlintTexture,
+  createPinpointStarTexture,
+  createSilkNebulaTexture,
+  createSunburstTexture,
 } from './utils/textures.js';
-import { createMilkyWaySky } from './scenes/milkyWaySky.js';
-import { createGalaxyVortex } from './scenes/galaxyVortex.js';
+import { createCosmosBackdrop } from './scenes/cosmosBackdrop.js';
+import { createGalacticVortex } from './scenes/galacticVortex.js';
 import { createCrystalTree } from './scenes/crystalTree.js';
-import { createSpiralRibbons } from './scenes/spiralRibbons.js';
-import { createNebulaOrb } from './scenes/nebulaOrb.js';
+import { createLightRibbons } from './scenes/lightRibbons.js';
+import { createCelestialOrb } from './scenes/celestialOrb.js';
 
 // ============================================================================
-// 1. 60fps 丝滑电影渲染器与光学后期管线（DPR 智能限幅 1.5，兼顾锐利与极致流畅）
+// 1. 电影级 60fps 渲染器与光学后期管线（纯 1:1 原抖音视频复刻）
 // ============================================================================
 const canvas = document.getElementById('scene');
 const renderer = new THREE.WebGLRenderer({
@@ -40,10 +38,10 @@ const renderer = new THREE.WebGLRenderer({
 renderer.setPixelRatio(Math.min(window.devicePixelRatio, 1.5));
 renderer.setSize(window.innerWidth, window.innerHeight);
 renderer.toneMapping = THREE.ACESFilmicToneMapping;
-renderer.toneMappingExposure = 1.02;
+renderer.toneMappingExposure = 1.04;
 
 const scene = new THREE.Scene();
-scene.background = new THREE.Color(THEMES.opal.bg);
+scene.background = new THREE.Color('#010206');
 
 const camera = new THREE.PerspectiveCamera(48, window.innerWidth / Math.max(window.innerHeight, 1), 0.1, 160);
 camera.position.set(0, 0.34, 9.2);
@@ -53,14 +51,20 @@ composer.addPass(new RenderPass(scene, camera));
 
 const bloomPass = new UnrealBloomPass(
   new THREE.Vector2(window.innerWidth, window.innerHeight),
-  0.48, // strength：璀璨绚烂但绝不糊白
-  0.40, // radius
-  0.58  // threshold
+  0.50, // strength
+  0.42, // radius
+  0.56  // threshold
 );
 composer.addPass(bloomPass);
 composer.addPass(new OutputPass());
 
-const CosmicLensShader = {
+/**
+ * 1:1 原片镜头光学色散与大气光带后期：
+ * - 00:00 (step_49_shot_2): 左右圆形彩虹光谱晕环 + 画面上方约 20% 处的极淡水平大气冰蓝光带
+ * - 00:06 (step_29_shot_1): 右上角柔和圆形彩虹棱镜炫光
+ * - 00:12.2 ~ 00:14.0: 原片黑场丝滑渐隐并无缝循环
+ */
+const CinemaLensShader = {
   uniforms: {
     tDiffuse: { value: null },
     uAspect: { value: window.innerWidth / Math.max(window.innerHeight, 1) },
@@ -86,11 +90,11 @@ const CosmicLensShader = {
     varying vec2 vUv;
 
     vec3 spectralColor(float t) {
-      vec3 c1 = vec3(0.36, 0.24, 0.92);
-      vec3 c2 = vec3(0.15, 0.78, 0.95);
-      vec3 c3 = vec3(0.28, 0.92, 0.52);
-      vec3 c4 = vec3(0.98, 0.84, 0.22);
-      vec3 c5 = vec3(0.96, 0.26, 0.22);
+      vec3 c1 = vec3(0.32, 0.24, 0.90);
+      vec3 c2 = vec3(0.16, 0.76, 0.94);
+      vec3 c3 = vec3(0.28, 0.90, 0.52);
+      vec3 c4 = vec3(0.98, 0.82, 0.24);
+      vec3 c5 = vec3(0.95, 0.28, 0.24);
       if (t < 0.25) return mix(c1, c2, t * 4.0);
       if (t < 0.50) return mix(c2, c3, (t - 0.25) * 4.0);
       if (t < 0.75) return mix(c3, c4, (t - 0.50) * 4.0);
@@ -101,7 +105,7 @@ const CosmicLensShader = {
       vec2 centered = vUv - 0.5;
       float r2 = dot(centered, centered);
 
-      vec2 offset = centered * r2 * uAberration * 2.8;
+      vec2 offset = centered * r2 * uAberration * 2.6;
       float cr = texture2D(tDiffuse, vUv + offset).r;
       float cg = texture2D(tDiffuse, vUv).g;
       float cb = texture2D(tDiffuse, vUv - offset * 0.9).b;
@@ -112,10 +116,13 @@ const CosmicLensShader = {
         float dist = length(metric);
         float ringBand = (dist - 0.62) / 0.19;
         if (ringBand > -0.15 && ringBand < 1.15) {
-          float envelope = exp(-pow((ringBand - 0.5) * 2.55, 2.0));
-          float sideMask = smoothstep(0.15, 0.55, abs(centered.x));
-          col += spectralColor(clamp(ringBand, 0.0, 1.0)) * envelope * sideMask * uLensHalo * 0.25;
+          float env = exp(-pow((ringBand - 0.5) * 2.55, 2.0));
+          float sideMask = smoothstep(0.16, 0.55, abs(centered.x));
+          col += spectralColor(clamp(ringBand, 0.0, 1.0)) * env * sideMask * uLensHalo * 0.24;
         }
+        // 复刻 00:00 step_49_shot_2 画面上方约 82% 高度的柔和水平冰蓝大气光带
+        float topBand = exp(-pow((vUv.y - 0.82) * 34.0, 2.0));
+        col += vec3(0.45, 0.58, 0.85) * topBand * uLensHalo * 0.18;
       }
 
       if (uCornerPrism > 0.002) {
@@ -124,7 +131,7 @@ const CosmicLensShader = {
         float cBand = (cd - 0.17) / 0.07;
         if (cBand > -0.1 && cBand < 1.1) {
           float cEnv = exp(-pow((cBand - 0.5) * 2.6, 2.0));
-          col += spectralColor(1.0 - clamp(cBand, 0.0, 1.0)) * cEnv * uCornerPrism * 0.16;
+          col += spectralColor(1.0 - clamp(cBand, 0.0, 1.0)) * cEnv * uCornerPrism * 0.18;
         }
       }
 
@@ -134,51 +141,44 @@ const CosmicLensShader = {
     }
   `,
 };
-const lensPass = new ShaderPass(CosmicLensShader);
+const lensPass = new ShaderPass(CinemaLensShader);
 composer.addPass(lensPass);
 
 // ============================================================================
-// 2. 五大原片子场景组装
+// 2. 五大原片摄影级子场景组装
 // ============================================================================
-const glowTex = createSoftGlowTexture(128);
-const mistTex = createVolumetricMistTexture(256);
-const glintTex = createJewelGlintTexture(256);
-const beamTex = createAnamorphicBeamTexture(512, 128);
-const sunburstTex = createSunburstRaysTexture(512);
-const nebulaTex = createNebulaDustTexture(256);
+const starTex = createPinpointStarTexture(128);
+const glintTex = createDiamondGlintTexture(256);
+const streakTex = createAnamorphicStreakTexture(512, 128);
+const sunburstTex = createSunburstTexture(512);
+const nebulaTex = createSilkNebulaTexture(256);
 
-const sky = createMilkyWaySky({ glowTex, glintTex, nebulaTex });
-const galaxy = createGalaxyVortex({ glowTex, glintTex, beamTex, mistTex });
-const tree = createCrystalTree({ glowTex, glintTex });
-const ribbons = createSpiralRibbons({ glowTex, glintTex });
-const orb = createNebulaOrb({ glowTex, glintTex, sunburstTex, mistTex });
+const backdrop = createCosmosBackdrop({ starTex, glintTex, nebulaTex });
+const vortex = createGalacticVortex({ starTex, glintTex, streakTex });
+const tree = createCrystalTree({ starTex, glintTex });
+const ribbons = createLightRibbons({ starTex, glintTex, streakTex, sunburstTex });
+const orb = createCelestialOrb({ starTex, sunburstTex });
 
-scene.add(sky.group, galaxy.group, tree.group, ribbons.group, orb.group);
+scene.add(backdrop.group, vortex.group, tree.group, ribbons.group, orb.group);
 
 // ============================================================================
-// 3. 一镜到底 Catmull-Rom 连续电影样条轨迹（彻底告别分段急停顿挫，全程失重丝滑滑翔！）
+// 3. 1:1 原抖音视频全部 9 个真实镜头一镜到底 Catmull-Rom 连续运镜轨迹！
+//    00:00 地平线彩虹晕 -> 00:01 丝雾旋臂斜倾 -> 00:02 俯瞰双环尖塔 ->
+//    00:03.8 低空地平线回掠 -> 00:04.6 仰视双曲尖塔喷薄 -> 00:05.8 英雄斜掠光刃 ->
+//    00:07.3 树顶巨型星云天球与星海光冕特写 -> 00:09.8 完整七层银钻圣诞树全景 ->
+//    00:11.4 重返巨型星云天球特写 -> 00:12.4~00:15.0 黑场收尾循环
 // ============================================================================
 const SPLINE_NODES = [
-  // t=0.0  赤道平视星系盘 + 彩虹晕环 + 彩色前景星流
-  { t: 0.0,  pos: [0.0,  0.34,  9.2],  look: [0.0, 0.12, 0.0], roll:  0.00, fov: 48 },
-  // t=1.2  侧倾 25° 旋臂飞掠 + 斜贯光刃
-  { t: 1.2,  pos: [-1.5, 2.35,  7.4],  look: [0.0, 0.08, 0.0], roll: -0.43, fov: 47 },
-  // t=2.35 穹顶俯瞰双层同心星环 + 中心钻石冰晶尖塔
-  { t: 2.35, pos: [0.35, 6.55,  5.85], look: [0.0, 0.35, 0.0], roll: -0.10, fov: 46 },
-  // t=3.3  顺滑俯冲切入星盘低空（无停顿连续过渡）
-  { t: 3.3,  pos: [1.35, 2.35,  5.6],  look: [0.0, 1.85, 0.0], roll:  0.06, fov: 50 },
-  // t=4.25 低空仰视双曲流丝树冠冲顶 + 流动斜光
-  { t: 4.25, pos: [0.25, 1.18,  5.25], look: [0.0, 3.78, 0.0], roll:  0.07, fov: 52 },
-  // t=6.0  环绕微升英雄近景：层叠羽化树翼 + 彩钻星芒 + 右上角彩虹炫光
-  { t: 6.0,  pos: [-0.8, 1.62,  6.05], look: [0.0, 3.92, 0.0], roll:  0.03, fov: 49 },
-  // t=8.2  大范围环轨拉远，揭幕完整璀璨银河神树
-  { t: 8.2,  pos: [-0.9, 1.85,  9.85], look: [0.0, 3.55, 0.0], roll:  0.00, fov: 47 },
-  // t=9.8  00:10 黄金全景定格掠射银河星毯
-  { t: 9.8,  pos: [0.0,  1.92, 11.45], look: [0.0, 3.46, 0.0], roll:  0.00, fov: 46 },
-  // t=11.5 丝滑前推凝视上部璀璨树冠与珍珠星云天球
-  { t: 11.5, pos: [0.45, 2.95,  9.15], look: [0.0, 4.18, 0.0], roll:  0.00, fov: 46 },
-  // t=15.0 优雅延续前推至黑场收尾并无缝衔接 00:00
-  { t: 15.0, pos: [0.75, 3.35,  8.25], look: [0.0, 4.38, 0.0], roll:  0.00, fov: 46 },
+  { t: 0.0,  pos: [0.0,  0.34,  9.2],  look: [0.0, 0.12, 0.0], roll:  0.00, fov: 48 }, // step_49_shot_2 (00:00)
+  { t: 1.1,  pos: [-1.4, 2.25,  7.55], look: [0.0, 0.06, 0.0], roll: -0.45, fov: 47 }, // step_35_shot_2 (00:01)
+  { t: 2.35, pos: [0.25, 6.85,  5.45], look: [0.0, 0.28, 0.0], roll: -0.10, fov: 46 }, // step_29_shot_3 (00:02)
+  { t: 3.75, pos: [0.0,  0.42,  8.15], look: [0.0, 0.25, 0.0], roll:  0.02, fov: 50 }, // step_49        (00:04.0)
+  { t: 4.65, pos: [0.0,  0.82,  4.32], look: [0.0, 3.45, 0.0], roll:  0.04, fov: 54 }, // step_49_shot_1 (00:04.6 仰视双曲尖塔直冲画顶!)
+  { t: 5.85, pos: [0.16, 1.18,  4.18], look: [0.0, 3.72, 0.0], roll:  0.03, fov: 52 }, // step_29_shot_1 (00:05.8 塔尖触顶+斜掠极光光刃!)
+  { t: 7.35, pos: [0.0,  5.95,  2.55], look: [0.0, 6.42, 0.0], roll:  0.00, fov: 48 }, // step_35_shot_3 (00:07.3 树尖刺入透明星云巨球!)
+  { t: 9.85, pos: [0.0,  1.88,  9.95], look: [0.0, 3.42, 0.0], roll:  0.00, fov: 46 }, // step_45_shot_1 (00:10.0 满屏七层银钻圣诞树全景!)
+  { t: 11.4, pos: [0.0,  5.90,  2.75], look: [0.0, 6.40, 0.0], roll:  0.00, fov: 48 }, // step_35        (00:11.4 重返巨型星云天球特写!)
+  { t: 15.0, pos: [0.0,  6.02,  2.42], look: [0.0, 6.50, 0.0], roll:  0.00, fov: 48 }, // fade to black -> loop
 ];
 
 const posCurve = new THREE.CatmullRomCurve3(
@@ -194,8 +194,7 @@ const lookCurve = new THREE.CatmullRomCurve3(
   0.5
 );
 
-// 将时间 t 连续单调映射到样条参数 u ∈ [0, 1]（保持速度连贯无断层）
-function timeToSplineU(t) {
+function timeToU(t) {
   const n = SPLINE_NODES.length;
   if (t <= SPLINE_NODES[0].t) return 0;
   if (t >= SPLINE_NODES[n - 1].t) return 1;
@@ -203,17 +202,15 @@ function timeToSplineU(t) {
     const t0 = SPLINE_NODES[i].t;
     const t1 = SPLINE_NODES[i + 1].t;
     if (t >= t0 && t <= t1) {
-      const local = (t - t0) / (t1 - t0);
-      return (i + local) / (n - 1);
+      return (i + (t - t0) / (t1 - t0)) / (n - 1);
     }
   }
   return 1;
 }
 
-// 1D Catmull-Rom 连续插值（用于 roll 与 fov，确保角速度平滑连续零顿挫）
-function evalSplineScalar(t, key) {
+function evalScalar(t, key) {
   const n = SPLINE_NODES.length;
-  const u = timeToSplineU(t) * (n - 1);
+  const u = timeToU(t) * (n - 1);
   const idx = clamp(Math.floor(u), 0, n - 2);
   const f = u - idx;
   const p0 = SPLINE_NODES[Math.max(0, idx - 1)][key];
@@ -234,29 +231,27 @@ function evalSplineScalar(t, key) {
 const tmpCamPos = new THREE.Vector3();
 const tmpLookAt = new THREE.Vector3();
 
-function sampleCameraTimeline(t) {
+function sampleCamera(t) {
   const aspect = window.innerWidth / Math.max(window.innerHeight, 1);
   const portraitZScale = aspect < 1.0 ? clamp(1.42 / Math.max(aspect, 0.48), 1.2, 1.78) : 1.0;
-
-  const u = timeToSplineU(t);
+  const u = timeToU(t);
   posCurve.getPoint(u, tmpCamPos);
   lookCurve.getPoint(u, tmpLookAt);
   tmpCamPos.z *= portraitZScale;
-
   return {
     pos: tmpCamPos,
     look: tmpLookAt,
-    roll: evalSplineScalar(t, 'roll'),
-    fov: evalSplineScalar(t, 'fov'),
+    roll: evalScalar(t, 'roll'),
+    fov: evalScalar(t, 'fov'),
   };
 }
 
 let startMs = performance.now();
-let prevMs = startMs;
 
-function renderFrame(t, dt) {
-  const morph = computeAutoMorph(t);
-  const cam = sampleCameraTimeline(t);
+function renderFrame(t) {
+  // 00:00 ~ 00:03.8 为纯净银河漩涡与低空地平线回掠，00:03.85 ~ 00:05.35 疾速拔地喷薄成双曲水晶神树！
+  const morph = smootherstep(3.82, 5.25, t);
+  const cam = sampleCamera(t);
 
   if (Math.abs(camera.fov - cam.fov) > 0.02) {
     camera.fov = cam.fov;
@@ -266,41 +261,35 @@ function renderFrame(t, dt) {
   camera.up.set(Math.sin(cam.roll), Math.cos(cam.roll), 0).normalize();
   camera.lookAt(cam.look);
 
-  const introWarp = (1.0 - smoothstep(0.0, 1.35, t)) * 0.88;
-  const eruptWarp = smoothstep(3.25, 4.25, t) * (1.0 - smoothstep(4.5, 6.1, t)) * 1.15;
-  const warpAmount = Math.max(introWarp, eruptWarp);
+  // 径向速度星轨：00:00 地平线 + 00:04.6 拔地冲顶 + 00:07.3 飙升巨球特写！
+  const warp0 = (1.0 - smoothstep(0.0, 1.15, t)) * 0.82;
+  const warp4 = smoothstep(4.0, 4.7, t) * (1.0 - smoothstep(5.2, 6.2, t)) * 1.15;
+  const warp7 = smoothstep(6.4, 7.2, t) * (1.0 - smoothstep(7.8, 8.6, t)) * 0.85;
+  const warpAmount = Math.max(warp0, warp4, warp7);
 
-  const halo0 = 1.0 - smoothstep(0.15, 1.45, t);
-  const cornerPrism6 = smoothstep(5.0, 6.0, t) * (1.0 - smoothstep(6.5, 7.6, t));
+  const halo0 = 1.0 - smoothstep(0.15, 1.25, t);
+  const cornerPrism6 = smoothstep(5.1, 5.85, t) * (1.0 - smoothstep(6.3, 7.1, t));
   lensPass.uniforms.uLensHalo.value = halo0;
   lensPass.uniforms.uCornerPrism.value = cornerPrism6;
-  lensPass.uniforms.uAberration.value = 0.0012 + warpAmount * 0.0022;
+  lensPass.uniforms.uAberration.value = 0.0012 + warpAmount * 0.0020;
   lensPass.uniforms.uBlackFade.value =
     CONFIG.fixedTime === null ? easeInOutCubic(rangeProgress(t, 12.2, 13.8)) : 0.0;
 
-  bloomPass.strength = 0.46 + eruptWarp * 0.12;
+  bloomPass.strength = 0.46 + warp4 * 0.10;
 
-  sky.update(t, dt, warpAmount);
-  galaxy.update(t, morph, cam.roll);
+  backdrop.update(t, warpAmount);
+  vortex.update(t, morph, cam.roll);
   tree.update(t, morph);
   ribbons.update(t, morph);
-  orb.update(t, morph, 0);
+  orb.update(t, morph);
 
   composer.render();
 }
 
 function animate(now) {
   requestAnimationFrame(animate);
-  const dt = Math.min((now - prevMs) / 1000, 0.08);
-  prevMs = now;
-
-  let t;
-  if (CONFIG.fixedTime !== null) {
-    t = CONFIG.fixedTime;
-  } else {
-    t = ((now - startMs) / 1000) % CONFIG.loopDuration;
-  }
-  renderFrame(t, CONFIG.fixedTime !== null ? 0 : dt);
+  const t = CONFIG.fixedTime !== null ? CONFIG.fixedTime : ((now - startMs) / 1000) % CONFIG.loopDuration;
+  renderFrame(t);
 }
 
 window.addEventListener('resize', () => {
@@ -313,8 +302,8 @@ window.addEventListener('resize', () => {
   composer.setSize(w, h);
   lensPass.uniforms.uAspect.value = w / h;
 
-  sky.onResize(w, h);
-  galaxy.onResize(w, h);
+  backdrop.onResize(w, h);
+  vortex.onResize(w, h);
   tree.onResize();
   ribbons.onResize();
   orb.onResize();

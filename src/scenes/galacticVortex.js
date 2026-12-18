@@ -1,0 +1,895 @@
+import * as THREE from 'three';
+import { CONFIG } from '../config.js';
+import { clamp, createRNG, lerp, smoothstep } from '../timeline.js';
+
+/**
+ * 1:1 摄影级银河星盘与宇宙漩涡（精准复刻原片 00:00 / 00:01 / 00:02 / 00:04.0 及 00:10 极细丝绒星毯）：
+ * - 00:00 (step_49_shot_2): 水平星系地平线 + 暖金太阳核 + 悬于赤道上方的纤细淡冰蓝椭圆光环 + 蓝/金/白前景动感虚化星海
+ * - 00:01 (step_35_shot_2): 真实哈勃级域扭曲 FBM 暗烟紫旋臂星云 + 镶满繁星的纤细螺旋星轨 + 丝雾斜贯冰紫赤道光幕
+ * - 00:02 (step_29_shot_3): 深黑无瑕漩涡之眼 + 锐利淡紫白内环 + 左下流金右上银紫镶钻外环 + 镶星纵向极轨细丝 + 中心钻白四角冰晶尖塔
+ * - 00:04.0 (step_49): 低空掠射星海直冲暖金太阳核 + 划破左上夜空的细长高轨流星光弧
+ * - 00:10 (step_45_shot_1): 34,000 颗发丝级精细银钻/香槟金/幽蓝紫丝绒星毯 + 树底紧密暖金耀斑光池
+ */
+export function createGalacticVortex({ starTex, glintTex, streakTex }) {
+  const group = new THREE.Group();
+  const rand = createRNG(77143132);
+  const scale = CONFIG.particleScale;
+
+  // ===== 1. 中心暖金太阳耀斑 + 丝雾赤道光幕 + 树底暖金核心池 =====
+  const coreStarMat = new THREE.SpriteMaterial({
+    map: starTex,
+    color: new THREE.Color('#fff9e6'),
+    transparent: true,
+    opacity: 1.0,
+    blending: THREE.AdditiveBlending,
+    depthWrite: false,
+  });
+  const coreStar = new THREE.Sprite(coreStarMat);
+  coreStar.position.set(0, 0.06, 0);
+  group.add(coreStar);
+
+  const coreGoldHaloMat = new THREE.SpriteMaterial({
+    map: starTex,
+    color: new THREE.Color('#f59e0b'),
+    transparent: true,
+    opacity: 0.72,
+    blending: THREE.AdditiveBlending,
+    depthWrite: false,
+  });
+  const coreGoldHalo = new THREE.Sprite(coreGoldHaloMat);
+  coreGoldHalo.position.set(0, 0.05, 0);
+  group.add(coreGoldHalo);
+
+  // 00:00 水平 / 00:01 斜贯全屏的丝雾冰白-薰衣草赤道光幕（精准还原 step_35_shot_2 带有冰紫边缘的丝滑斜光刃）
+  const beamMat = new THREE.SpriteMaterial({
+    map: streakTex,
+    color: new THREE.Color('#e0e7ff'),
+    transparent: true,
+    opacity: 0.92,
+    blending: THREE.AdditiveBlending,
+    depthWrite: false,
+  });
+  const equatorialBeam = new THREE.Sprite(beamMat);
+  equatorialBeam.position.set(0, 0.05, 0);
+  group.add(equatorialBeam);
+
+  // 00:00 & 00:04.0 贴地宝蓝大气星雾光晕（衬托前景璀璨星海的深空色彩层次）
+  const horizonGlowMat = new THREE.SpriteMaterial({
+    map: streakTex,
+    color: new THREE.Color('#3b82f6'),
+    transparent: true,
+    opacity: 0.45,
+    blending: THREE.AdditiveBlending,
+    depthWrite: false,
+  });
+  const horizonGlow = new THREE.Sprite(horizonGlowMat);
+  horizonGlow.position.set(0, 0.04, 0);
+  group.add(horizonGlow);
+
+  // 树底中央紧密暖金核心光池（还原 00:10 step_45_shot_1 树底中心如日光落雪般的璀璨暖金核）
+  const basePoolGeo = new THREE.PlaneGeometry(11.0, 11.0);
+  basePoolGeo.rotateX(-Math.PI / 2);
+  const basePoolMat = new THREE.ShaderMaterial({
+    uniforms: {
+      uOpacity: { value: 0 },
+    },
+    vertexShader: /* glsl */ `
+      varying vec2 vUv;
+      void main() {
+        vUv = uv;
+        gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0);
+      }
+    `,
+    fragmentShader: /* glsl */ `
+      uniform float uOpacity;
+      varying vec2 vUv;
+      void main() {
+        if (uOpacity <= 0.002) discard;
+        float r = length(vUv - 0.5) * 2.0;
+        if (r >= 1.0) discard;
+        float core = exp(-r * r * 42.0);
+        float gold = exp(-r * r * 11.0);
+        float outer = pow(1.0 - r, 3.2) * 0.14;
+        vec3 col = mix(vec3(0.28, 0.32, 0.62), vec3(0.99, 0.80, 0.38), clamp(gold * 1.5, 0.0, 1.0));
+        col = mix(col, vec3(1.0, 0.99, 0.94), core);
+        float alpha = (core * 0.82 + gold * 0.34 + outer) * uOpacity;
+        gl_FragColor = vec4(col, clamp(alpha, 0.0, 1.0));
+      }
+    `,
+    transparent: true,
+    blending: THREE.AdditiveBlending,
+    depthWrite: false,
+  });
+  const basePool = new THREE.Mesh(basePoolGeo, basePoolMat);
+  basePool.position.y = 0.015;
+  group.add(basePool);
+
+  // ===== 2. 域扭曲 FBM 暗烟丝雾螺旋星云盘（彻底打碎光滑灰白同心圆，还原 00:01 & 00:02 真实哈勃深空星云！） =====
+  const spiralDiskGeo = new THREE.PlaneGeometry(18.5, 18.5);
+  spiralDiskGeo.rotateX(-Math.PI / 2);
+  const spiralDiskMat = new THREE.ShaderMaterial({
+    uniforms: {
+      uTime: { value: 0 },
+      uOpacity: { value: 0 },
+      uEyeHole: { value: 0 },
+    },
+    vertexShader: /* glsl */ `
+      varying vec3 vPos;
+      void main() {
+        vPos = position;
+        gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0);
+      }
+    `,
+    fragmentShader: /* glsl */ `
+      uniform float uTime;
+      uniform float uOpacity;
+      uniform float uEyeHole;
+      varying vec3 vPos;
+
+      float hash2(vec2 p) {
+        p = fract(p * vec2(123.34, 456.21));
+        p += dot(p, p + 45.32);
+        return fract(p.x * p.y);
+      }
+
+      float noise2(vec2 p) {
+        vec2 i = floor(p);
+        vec2 f = fract(p);
+        f = f * f * (3.0 - 2.0 * f);
+        float a = hash2(i);
+        float b = hash2(i + vec2(1.0, 0.0));
+        float c = hash2(i + vec2(0.0, 1.0));
+        float d = hash2(i + vec2(1.0, 1.0));
+        return mix(mix(a, b, f.x), mix(c, d, f.x), f.y);
+      }
+
+      float fbm2(vec2 p) {
+        float v = 0.0;
+        float a = 0.5;
+        for (int i = 0; i < 4; i++) {
+          v += a * noise2(p);
+          p = p * 2.04 + vec2(1.7, 9.2);
+          a *= 0.5;
+        }
+        return v;
+      }
+
+      void main() {
+        if (uOpacity <= 0.003) discard;
+        float r = length(vPos.xz);
+        if (r > 9.1 || r < 0.25) discard;
+
+        float angle = atan(vPos.z, vPos.x);
+        float logR = log(max(r, 0.25));
+
+        // 使用 360° 连续平滑的旋转极坐标向量采样有机 FBM 宇宙烟尘与暗带，彻底消除 ±π 接缝与机械正弦环！
+        float rotA = angle - logR * 2.55 + uTime * 0.22;
+        vec2 spUv = vec2(cos(rotA), sin(rotA)) * (1.35 + logR * 0.92);
+        float n1 = fbm2(spUv);
+        float n2 = fbm2(spUv * 2.15 + vec2(n1 * 1.65, -n1 * 1.25));
+        float dustBreak = smoothstep(0.24, 0.78, n2);
+
+        float armMain = 0.5 + 0.5 * cos(angle * 2.0 - logR * 4.4 + n1 * 1.65 + uTime * 0.35);
+        float armWisp = 0.5 + 0.5 * cos(angle * 3.0 - logR * 7.2 - n2 * 1.4 + uTime * 0.50);
+        float fineFilament = 0.5 + 0.5 * cos(angle * 2.0 - logR * 11.8 + n1 * 0.85 + uTime * 0.40);
+
+        float nebula = (pow(armMain, 3.8) * 0.52 + pow(armWisp, 4.6) * 0.32) * dustBreak;
+        float silkEdge = pow(fineFilament, 11.0) * smoothstep(0.32, 0.78, n1) * 0.52;
+
+        // 00:02 时内环内部 r < 2.02 完全漆黑深邃，凸显中心钻白尖塔与清晰双光环！
+        float innerMask = mix(smoothstep(0.35, 1.5, r), smoothstep(2.12, 2.75, r), uEyeHole);
+        float outerMask = 1.0 - smoothstep(4.6, 9.0, r);
+
+        vec3 deepIndigo = vec3(0.11, 0.15, 0.38);
+        vec3 smokyLav = vec3(0.42, 0.40, 0.76);
+        vec3 silverWisp = vec3(0.84, 0.88, 1.0);
+
+        vec3 col = mix(deepIndigo, smokyLav, smoothstep(0.15, 0.75, nebula * 1.8 + n1 * 0.3));
+        col = mix(col, silverWisp, clamp(silkEdge * 1.6, 0.0, 0.85));
+
+        float alpha = (nebula * 0.34 + silkEdge * 0.28) * innerMask * outerMask * uOpacity;
+        if (alpha < 0.003) discard;
+        gl_FragColor = vec4(col, clamp(alpha, 0.0, 0.55));
+      }
+    `,
+    transparent: true,
+    blending: THREE.AdditiveBlending,
+    depthWrite: false,
+    side: THREE.DoubleSide,
+  });
+  const spiralNebulaDisk = new THREE.Mesh(spiralDiskGeo, spiralDiskMat);
+  spiralNebulaDisk.position.y = -0.02;
+  group.add(spiralNebulaDisk);
+
+  // ===== 3. 00:02 专属锐利同心光环 + 00:00 悬浮淡冰细环 + 00:04.0 左上夜空高轨弧光 + 00:02 纵向极轨细丝 =====
+  function createFineRing(radius, halfWidth, tiltX = 0, tiltZ = 0, sharpness = 22.0, arcLimit = 0.0) {
+    const geo = new THREE.RingGeometry(radius - halfWidth, radius + halfWidth, 180, 1);
+    geo.rotateX(-Math.PI / 2);
+    const mat = new THREE.ShaderMaterial({
+      uniforms: {
+        uTime: { value: 0 },
+        uRadius: { value: radius },
+        uHalfWidth: { value: halfWidth },
+        uSharpness: { value: sharpness },
+        uColorA: { value: new THREE.Color('#f5f3ff') },
+        uColorB: { value: new THREE.Color('#c4b5fd') },
+        uOpacity: { value: 0 },
+        uArcLimit: { value: arcLimit },
+      },
+      vertexShader: /* glsl */ `
+        varying vec3 vPos;
+        void main() {
+          vPos = position;
+          gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0);
+        }
+      `,
+      fragmentShader: /* glsl */ `
+        uniform float uTime;
+        uniform float uRadius;
+        uniform float uHalfWidth;
+        uniform float uSharpness;
+        uniform vec3 uColorA;
+        uniform vec3 uColorB;
+        uniform float uOpacity;
+        uniform float uArcLimit;
+        varying vec3 vPos;
+
+        void main() {
+          if (uOpacity <= 0.003) discard;
+          float r = length(vPos.xz);
+          float d = abs(r - uRadius) / max(uHalfWidth, 0.001);
+          if (d >= 1.0) discard;
+          float core = exp(-d * d * uSharpness);
+          float halo = pow(1.0 - d, 3.0) * 0.28;
+          float angle = atan(vPos.z, vPos.x);
+
+          float arcMask = 1.0;
+          if (uArcLimit > 0.5) {
+            // 仅保留左上高空优雅彗星弧段（还原 00:04 step_49.png 左上夜空流星弧！）
+            arcMask = smoothstep(-2.6, -1.8, angle) * (1.0 - smoothstep(-0.7, 0.1, angle));
+          }
+
+          float gradMix = 0.5 + 0.5 * sin(angle + 1.05 - uTime * 0.25);
+          float shimmer = 0.85 + 0.15 * sin(angle * 32.0 + uTime * 3.8);
+          vec3 col = mix(uColorA, uColorB, gradMix);
+          col = mix(col, vec3(1.0), core * 0.48);
+          float alpha = (core + halo) * shimmer * arcMask * uOpacity;
+          if (alpha < 0.003) discard;
+          gl_FragColor = vec4(col * (0.95 + core * 0.55), clamp(alpha, 0.0, 0.96));
+        }
+      `,
+      transparent: true,
+      blending: THREE.AdditiveBlending,
+      depthWrite: false,
+      side: THREE.DoubleSide,
+    });
+    const mesh = new THREE.Mesh(geo, mat);
+    mesh.rotation.x = tiltX;
+    mesh.rotation.z = tiltZ;
+    return mesh;
+  }
+
+  // 00:02 内环：极其锐利清透的月光银紫细环（r = 2.08）
+  const innerRing = createFineRing(2.08, 0.13, 0.01, -0.01, 26.0);
+  innerRing.material.uniforms.uColorA.value.set('#ddd6fe');
+  innerRing.material.uniforms.uColorB.value.set('#f8fafc');
+
+  // 00:02 外环：左下璀璨暖香槟金 -> 右上淡月光紫的精细环（r = 3.12）
+  const outerRing = createFineRing(3.12, 0.21, -0.01, 0.015, 18.0);
+  outerRing.material.uniforms.uColorA.value.set('#a78bfa');
+  outerRing.material.uniforms.uColorB.value.set('#fbbf24');
+
+  // 00:00 地平线上方微微浮起的纤细冰白光环（精准还原 step_49_shot_2 地平线上方那圈极细的椭圆轨道环，绝不横切前景！）
+  const horizonUpperRing = createFineRing(4.95, 0.065, 0.0, 0.0, 28.0);
+  horizonUpperRing.position.y = 0.28;
+  horizonUpperRing.material.uniforms.uColorA.value.set('#93c5fd');
+  horizonUpperRing.material.uniforms.uColorB.value.set('#e0e7ff');
+
+  // 00:04.0 左上夜空划过的优美高轨星弧（精准还原 step_49.png 顶部左上角流星弧！）
+  const highSkyArc = createFineRing(5.8, 0.085, 0.36, -0.18, 24.0, 1.0);
+  highSkyArc.position.set(-0.6, 1.85, -1.2);
+  highSkyArc.material.uniforms.uColorA.value.set('#c4b5fd');
+  highSkyArc.material.uniforms.uColorB.value.set('#ffffff');
+
+  // 00:02 纵向穿心极轨细星线
+  const polarArc = createFineRing(5.1, 0.075, 0.06, Math.PI * 0.47, 28.0);
+  polarArc.material.uniforms.uColorA.value.set('#c4b5fd');
+  polarArc.material.uniforms.uColorB.value.set('#ffffff');
+
+  group.add(innerRing, outerRing, horizonUpperRing, highSkyArc, polarArc);
+
+  // 00:02 镶嵌在外环 + 内环 + 纵向极轨上的 4,600 颗璀璨金钻星珠（1:1 复刻 step_29_shot_3 满环繁星质感！）
+  const ringBeadCount = Math.round(4600 * scale);
+  const rbPos = new Float32Array(ringBeadCount * 3);
+  const rbCol = new Float32Array(ringBeadCount * 3);
+  const rbSeed = new Float32Array(ringBeadCount * 3);
+  const cBeadGold = new THREE.Color('#fde047');
+  const cBeadAmber = new THREE.Color('#f59e0b');
+  const cBeadWhite = new THREE.Color('#ffffff');
+  const cBeadLav = new THREE.Color('#ddd6fe');
+
+  const polarEuler = new THREE.Euler(0.06, 0, Math.PI * 0.47);
+  const tmpV = new THREE.Vector3();
+
+  for (let i = 0; i < ringBeadCount; i++) {
+    const pick = rand();
+    let col;
+    if (pick < 0.70) {
+      // 外环 r = 3.12 密布金钻微星珠链
+      const a = rand() * Math.PI * 2;
+      const r = 3.12 + (rand() + rand() - 1.0) * 0.14;
+      rbPos[i * 3] = Math.cos(a) * r;
+      rbPos[i * 3 + 1] = (rand() - 0.5) * 0.04;
+      rbPos[i * 3 + 2] = Math.sin(a) * r;
+      const warmSide = Math.sin(a + 1.05) > -0.15;
+      col = warmSide ? (rand() < 0.56 ? cBeadGold : rand() < 0.84 ? cBeadAmber : cBeadWhite) : rand() < 0.55 ? cBeadWhite : cBeadLav;
+    } else if (pick < 0.88) {
+      // 内环 r = 2.08 精致银白微星
+      const a = rand() * Math.PI * 2;
+      const r = 2.08 + (rand() + rand() - 1.0) * 0.06;
+      rbPos[i * 3] = Math.cos(a) * r;
+      rbPos[i * 3 + 1] = (rand() - 0.5) * 0.03;
+      rbPos[i * 3 + 2] = Math.sin(a) * r;
+      col = rand() < 0.65 ? cBeadWhite : cBeadLav;
+    } else {
+      // 纵向穿心极轨上的星珠串（还原 step_29_shot_3 纵穿画面的点状星轨线！）
+      const a = rand() * Math.PI * 2;
+      const r = 5.1 + (rand() - 0.5) * 0.08;
+      tmpV.set(Math.cos(a) * r, 0, Math.sin(a) * r).applyEuler(polarEuler);
+      rbPos[i * 3] = tmpV.x;
+      rbPos[i * 3 + 1] = tmpV.y;
+      rbPos[i * 3 + 2] = tmpV.z;
+      col = rand() < 0.7 ? cBeadWhite : cBeadLav;
+    }
+
+    rbSeed[i * 3] = 0.28 + Math.pow(rand(), 3.2) * 1.25;
+    rbSeed[i * 3 + 1] = rand() * Math.PI * 2;
+    rbSeed[i * 3 + 2] = rand();
+
+    rbCol[i * 3] = col.r;
+    rbCol[i * 3 + 1] = col.g;
+    rbCol[i * 3 + 2] = col.b;
+  }
+  const rbGeo = new THREE.BufferGeometry();
+  rbGeo.setAttribute('position', new THREE.BufferAttribute(rbPos, 3));
+  rbGeo.setAttribute('color', new THREE.BufferAttribute(rbCol, 3));
+  rbGeo.setAttribute('aSeed', new THREE.BufferAttribute(rbSeed, 3));
+  const rbMat = new THREE.ShaderMaterial({
+    uniforms: {
+      uTime: { value: 0 },
+      uOpacity: { value: 0 },
+      uPixelRatio: { value: Math.min(window.devicePixelRatio, 1.5) },
+      uMap: { value: starTex },
+    },
+    vertexShader: /* glsl */ `
+      attribute vec3 aSeed;
+      uniform float uTime;
+      uniform float uPixelRatio;
+      varying vec3 vColor;
+      varying float vTw;
+      void main() {
+        vColor = color;
+        vTw = 0.45 + 0.55 * sin(uTime * (3.0 + aSeed.z * 4.0) + aSeed.y);
+        vec4 mvPosition = modelViewMatrix * vec4(position, 1.0);
+        gl_PointSize = clamp(aSeed.x * uPixelRatio * (34.0 / max(-mvPosition.z, 1.0)), 1.0, 10.5);
+        gl_Position = projectionMatrix * mvPosition;
+      }
+    `,
+    fragmentShader: /* glsl */ `
+      uniform sampler2D uMap;
+      uniform float uOpacity;
+      varying vec3 vColor;
+      varying float vTw;
+      void main() {
+        if (uOpacity <= 0.004) discard;
+        vec4 tex = texture2D(uMap, gl_PointCoord);
+        if (tex.a < 0.015) discard;
+        gl_FragColor = vec4(vColor * (1.0 + tex.r * 0.75), tex.a * vTw * uOpacity);
+      }
+    `,
+    vertexColors: true,
+    transparent: true,
+    blending: THREE.AdditiveBlending,
+    depthWrite: false,
+  });
+  const ringBeads = new THREE.Points(rbGeo, rbMat);
+  group.add(ringBeads);
+
+  // ===== 4. 00:01 专属镶星纤细螺旋星轨（复刻 step_35_shot_2 左上至右下斜绕星河的亮闪星珠细环！） =====
+  const armBeadCount = Math.round(5200 * scale);
+  const abPos = new Float32Array(armBeadCount * 3);
+  const abCol = new Float32Array(armBeadCount * 3);
+  const abSeed = new Float32Array(armBeadCount * 3);
+  const cArmIce = new THREE.Color('#dbeafe');
+  const cArmBlue = new THREE.Color('#93c5fd');
+  for (let i = 0; i < armBeadCount; i++) {
+    const branch = i % 3;
+    const p = Math.pow(rand(), 0.9);
+    let r;
+    let a;
+    if (i < armBeadCount * 0.38) {
+      // 清晰的倾斜外围星珠大环（1:1 对应 step_35_shot_2 上方那条星光熠熠的纤细大弧轨！）
+      a = rand() * Math.PI * 2;
+      r = 5.45 + (rand() + rand() - 1.0) * 0.16;
+    } else {
+      r = 0.8 + p * 6.8;
+      a = (branch / 3) * Math.PI * 2 + Math.log(r + 0.4) * 3.05 + (rand() + rand() - 1.0) * (0.09 + p * 0.14);
+    }
+    abPos[i * 3] = Math.cos(a) * r;
+    abPos[i * 3 + 1] = (rand() - 0.5) * 0.06;
+    abPos[i * 3 + 2] = Math.sin(a) * r;
+    abSeed[i * 3] = 0.24 + Math.pow(rand(), 3.2) * 1.15;
+    abSeed[i * 3 + 1] = rand() * Math.PI * 2;
+    abSeed[i * 3 + 2] = rand();
+
+    const s = abSeed[i * 3 + 2];
+    const col = s < 0.42 ? cBeadWhite : s < 0.72 ? cArmIce : s < 0.88 ? cBeadLav : s < 0.95 ? cArmBlue : cBeadGold;
+    abCol[i * 3] = col.r;
+    abCol[i * 3 + 1] = col.g;
+    abCol[i * 3 + 2] = col.b;
+  }
+  const abGeo = new THREE.BufferGeometry();
+  abGeo.setAttribute('position', new THREE.BufferAttribute(abPos, 3));
+  abGeo.setAttribute('color', new THREE.BufferAttribute(abCol, 3));
+  abGeo.setAttribute('aSeed', new THREE.BufferAttribute(abSeed, 3));
+  const abMat = new THREE.ShaderMaterial({
+    uniforms: {
+      uTime: { value: 0 },
+      uOpacity: { value: 0 },
+      uPixelRatio: { value: Math.min(window.devicePixelRatio, 1.5) },
+      uMap: { value: starTex },
+    },
+    vertexShader: /* glsl */ `
+      attribute vec3 aSeed;
+      uniform float uTime;
+      uniform float uPixelRatio;
+      varying vec3 vColor;
+      varying float vTw;
+      void main() {
+        vColor = color;
+        vTw = 0.45 + 0.55 * sin(uTime * (2.6 + aSeed.z * 3.8) + aSeed.y);
+        vec4 mvPosition = modelViewMatrix * vec4(position, 1.0);
+        gl_PointSize = clamp(aSeed.x * uPixelRatio * (34.0 / max(-mvPosition.z, 1.0)), 1.0, 9.0);
+        gl_Position = projectionMatrix * mvPosition;
+      }
+    `,
+    fragmentShader: /* glsl */ `
+      uniform sampler2D uMap;
+      uniform float uOpacity;
+      varying vec3 vColor;
+      varying float vTw;
+      void main() {
+        if (uOpacity <= 0.004) discard;
+        vec4 tex = texture2D(uMap, gl_PointCoord);
+        if (tex.a < 0.015) discard;
+        gl_FragColor = vec4(vColor * (1.0 + tex.r * 0.7), tex.a * vTw * uOpacity);
+      }
+    `,
+    vertexColors: true,
+    transparent: true,
+    blending: THREE.AdditiveBlending,
+    depthWrite: false,
+  });
+  const spiralArmBeads = new THREE.Points(abGeo, abMat);
+  group.add(spiralArmBeads);
+
+  // ===== 5. 00:02 漩涡之眼中心初醒的精细钻白四角冰晶尖塔（1:1 复刻 step_29.png 中心尖塔！） =====
+  const spireGeo = new THREE.BufferGeometry();
+  const sPos = [];
+  const sUvs = [];
+  const sIdx = [];
+  const sSegU = 48;
+  const sSegV = 24;
+  for (let iv = 0; iv <= sSegV; iv++) {
+    const v = iv / sSegV;
+    const r = Math.pow(v, 2.75) * 0.50;
+    const y = (1.0 - v) * 1.62;
+    for (let iu = 0; iu <= sSegU; iu++) {
+      const u = iu / sSegU;
+      const a = u * Math.PI * 2;
+      const diamond = 1.0 + 0.14 * Math.cos(a * 4.0);
+      sPos.push(Math.cos(a) * r * diamond, y, Math.sin(a) * r * diamond);
+      sUvs.push(u, v);
+    }
+  }
+  for (let iv = 0; iv < sSegV; iv++) {
+    for (let iu = 0; iu < sSegU; iu++) {
+      const a = iv * (sSegU + 1) + iu;
+      sIdx.push(a, a + sSegU + 1, a + 1, a + sSegU + 1, a + sSegU + 2, a + 1);
+    }
+  }
+  spireGeo.setIndex(sIdx);
+  spireGeo.setAttribute('position', new THREE.Float32BufferAttribute(sPos, 3));
+  spireGeo.setAttribute('uv', new THREE.Float32BufferAttribute(sUvs, 2));
+  spireGeo.computeVertexNormals();
+
+  const spireMat = new THREE.ShaderMaterial({
+    uniforms: {
+      uTime: { value: 0 },
+      uOpacity: { value: 0 },
+    },
+    vertexShader: /* glsl */ `
+      varying vec2 vUv;
+      varying vec3 vNormalW;
+      varying vec3 vViewDir;
+      void main() {
+        vUv = uv;
+        vec4 wp = modelMatrix * vec4(position, 1.0);
+        vNormalW = normalize(mat3(modelMatrix) * normal);
+        vViewDir = normalize(cameraPosition - wp.xyz);
+        gl_Position = projectionMatrix * viewMatrix * wp;
+      }
+    `,
+    fragmentShader: /* glsl */ `
+      uniform float uTime;
+      uniform float uOpacity;
+      varying vec2 vUv;
+      varying vec3 vNormalW;
+      varying vec3 vViewDir;
+      void main() {
+        if (uOpacity <= 0.004) discard;
+        float fresnel = pow(1.0 - abs(dot(normalize(vNormalW), normalize(vViewDir))), 1.5);
+        float tip = pow(1.0 - vUv.y, 1.6);
+        float baseSoft = 1.0 - smoothstep(0.62, 1.0, vUv.y);
+        vec3 col = mix(vec3(0.76, 0.80, 0.99), vec3(1.0), tip * 0.78 + fresnel * 0.45);
+        float alpha = (0.34 + fresnel * 0.55 + tip * 0.74) * baseSoft * uOpacity;
+        gl_FragColor = vec4(col * 1.42, clamp(alpha, 0.0, 1.0));
+      }
+    `,
+    transparent: true,
+    blending: THREE.AdditiveBlending,
+    depthWrite: false,
+    side: THREE.DoubleSide,
+  });
+  const emergingSpire = new THREE.Mesh(spireGeo, spireMat);
+  group.add(emergingSpire);
+
+  const spireFlareMat = new THREE.SpriteMaterial({
+    map: glintTex,
+    color: new THREE.Color('#fff9eb'),
+    transparent: true,
+    opacity: 0,
+    blending: THREE.AdditiveBlending,
+    depthWrite: false,
+  });
+  const spireFlare = new THREE.Sprite(spireFlareMat);
+  spireFlare.position.set(0, 0.24, 0);
+  group.add(spireFlare);
+
+  // ===== 6. 34,000 颗发丝级极细星尘银盘 / 树底丝绒星毯（如丝绸星粉般致密，绝无粗大圆点！） =====
+  const discCount = Math.round(34000 * scale);
+  const discOrbit = new Float32Array(discCount * 4);
+  const discFloorR = new Float32Array(discCount);
+  const discMeta = new Float32Array(discCount * 3);
+  const discCol = new Float32Array(discCount * 3);
+  const dummyPos = new Float32Array(discCount * 3);
+
+  const cPure = new THREE.Color('#ffffff');
+  const cIce = new THREE.Color('#dbeafe');
+  const cSapphire = new THREE.Color('#60a5fa');
+  const cLav = new THREE.Color('#c4b5fd');
+  const cGold = new THREE.Color('#fde68a');
+  const cAmber = new THREE.Color('#f59e0b');
+  const cRose = new THREE.Color('#f472b6');
+
+  for (let i = 0; i < discCount; i++) {
+    const arm = i % 3;
+    const p = Math.pow(rand(), 1.15);
+    const r = 0.20 + p * 8.9;
+    const spiralA = (arm / 3) * Math.PI * 2 + Math.log(r + 0.5) * 3.1;
+    const angle = rand() < 0.72 ? spiralA + (rand() + rand() - 1.0) * (0.26 + p * 0.44) : rand() * Math.PI * 2;
+
+    discOrbit[i * 4] = r;
+    discOrbit[i * 4 + 1] = angle;
+    discOrbit[i * 4 + 2] = (rand() + rand() - 1.0) * (0.018 + r * 0.010);
+    discOrbit[i * 4 + 3] = (0.44 / Math.pow(r + 0.6, 0.6)) * (0.85 + rand() * 0.3);
+
+    // 树底丝绒星毯：内密外疏（r = 0.10..8.6）
+    discFloorR[i] = 0.10 + Math.pow(rand(), 1.18) * 8.5;
+
+    // 发丝级微粒（0.18 ~ 0.85），近景远景皆细腻丝滑
+    discMeta[i * 3] = 0.18 + Math.pow(rand(), 4.0) * 0.78;
+    discMeta[i * 3 + 1] = rand() * Math.PI * 2;
+    discMeta[i * 3 + 2] = rand();
+
+    const s = discMeta[i * 3 + 2];
+    let col;
+    if (s < 0.38) col = cPure;
+    else if (s < 0.60) col = cIce;
+    else if (s < 0.80) col = cGold;
+    else if (s < 0.90) col = cSapphire;
+    else if (s < 0.96) col = cLav;
+    else col = rand() < 0.55 ? cAmber : cRose;
+
+    discCol[i * 3] = col.r;
+    discCol[i * 3 + 1] = col.g;
+    discCol[i * 3 + 2] = col.b;
+
+    dummyPos[i * 3] = Math.cos(angle) * r;
+    dummyPos[i * 3 + 1] = 0;
+    dummyPos[i * 3 + 2] = Math.sin(angle) * r;
+  }
+
+  const discGeo = new THREE.BufferGeometry();
+  discGeo.setAttribute('position', new THREE.BufferAttribute(dummyPos, 3));
+  discGeo.setAttribute('aOrbit', new THREE.BufferAttribute(discOrbit, 4));
+  discGeo.setAttribute('aFloorR', new THREE.BufferAttribute(discFloorR, 1));
+  discGeo.setAttribute('aMeta', new THREE.BufferAttribute(discMeta, 3));
+  discGeo.setAttribute('color', new THREE.BufferAttribute(discCol, 3));
+
+  const discMat = new THREE.ShaderMaterial({
+    uniforms: {
+      uTime: { value: 0 },
+      uPixelRatio: { value: Math.min(window.devicePixelRatio, 1.5) },
+      uMorph: { value: 0 },
+      uEyeDim: { value: 0 },
+      uMap: { value: starTex },
+    },
+    vertexShader: /* glsl */ `
+      attribute vec4 aOrbit;
+      attribute float aFloorR;
+      attribute vec3 aMeta;
+
+      uniform float uTime;
+      uniform float uPixelRatio;
+      uniform float uMorph;
+      uniform float uEyeDim;
+
+      varying vec3 vColor;
+      varying float vAlpha;
+
+      void main() {
+        float settledR = mix(aOrbit.x, aFloorR, smoothstep(0.15, 0.92, uMorph));
+        float angle = aOrbit.y - uTime * aOrbit.w * mix(1.1, 0.42, uMorph);
+        float eyeMask = mix(1.0, smoothstep(2.05, 2.60, aOrbit.x), uEyeDim);
+
+        vec3 pos = vec3(cos(angle) * settledR, aOrbit.z, sin(angle) * settledR);
+        vec4 mvPosition = modelViewMatrix * vec4(pos, 1.0);
+        float tw = 0.48 + 0.52 * sin(uTime * (2.0 + aMeta.z * 3.8) + aMeta.y);
+
+        // 树底中央暖金星海流光，外围柔和渐隐入纯黑宇宙
+        vec3 tinted = mix(color, vec3(1.0, 0.91, 0.64), uMorph * (1.0 - smoothstep(0.25, 3.6, settledR)) * 0.72);
+        vColor = tinted;
+        float radialFade = 1.0 - smoothstep(4.2, 8.6, settledR) * 0.88;
+        vAlpha = tw * radialFade * eyeMask * mix(0.64, 0.84, uMorph);
+
+        float sz = aMeta.x * uPixelRatio * (28.0 / max(-mvPosition.z, 1.1));
+        gl_PointSize = clamp(sz, 1.0, 6.5);
+        gl_Position = projectionMatrix * mvPosition;
+      }
+    `,
+    fragmentShader: /* glsl */ `
+      uniform sampler2D uMap;
+      varying vec3 vColor;
+      varying float vAlpha;
+      void main() {
+        if (vAlpha < 0.005) discard;
+        vec4 tex = texture2D(uMap, gl_PointCoord);
+        if (tex.a < 0.015) discard;
+        gl_FragColor = vec4(vColor * (0.92 + tex.r * 0.68), tex.a * vAlpha);
+      }
+    `,
+    vertexColors: true,
+    transparent: true,
+    blending: THREE.AdditiveBlending,
+    depthWrite: false,
+  });
+  const discPoints = new THREE.Points(discGeo, discMat);
+  discPoints.frustumCulled = false;
+  group.add(discPoints);
+
+  // ===== 7. 00:00 & 00:04.0 低空掠射前景动感虚化星流（带宝蓝/暖金/粉紫虚化散景拖尾！） =====
+  const warpDiscCount = Math.round(2200 * scale);
+  const quadGeo = new THREE.PlaneGeometry(1, 1);
+  const wdInstGeo = new THREE.InstancedBufferGeometry();
+  wdInstGeo.index = quadGeo.index;
+  wdInstGeo.attributes.position = quadGeo.attributes.position;
+  wdInstGeo.attributes.uv = quadGeo.attributes.uv;
+
+  const wdOrbit = new Float32Array(warpDiscCount * 4);
+  const wdCol = new Float32Array(warpDiscCount * 3);
+  const wdMeta = new Float32Array(warpDiscCount * 3);
+
+  for (let i = 0; i < warpDiscCount; i++) {
+    const r = 1.3 + Math.pow(rand(), 0.90) * 8.2;
+    const angle = rand() * Math.PI * 2;
+    wdOrbit[i * 4] = r;
+    wdOrbit[i * 4 + 1] = angle;
+    wdOrbit[i * 4 + 2] = (rand() - 0.5) * 0.28;
+    wdOrbit[i * 4 + 3] = 0.40 / Math.pow(r + 0.5, 0.6);
+
+    wdMeta[i * 3] = 0.014 + Math.pow(rand(), 2.4) * 0.030;
+    wdMeta[i * 3 + 1] = rand() * Math.PI * 2;
+    wdMeta[i * 3 + 2] = rand();
+
+    const s = wdMeta[i * 3 + 2];
+    const c = s < 0.40 ? cSapphire : s < 0.64 ? cIce : s < 0.84 ? cGold : s < 0.93 ? cPure : cRose;
+    wdCol[i * 3] = c.r;
+    wdCol[i * 3 + 1] = c.g;
+    wdCol[i * 3 + 2] = c.b;
+  }
+
+  wdInstGeo.setAttribute('aOrbit', new THREE.InstancedBufferAttribute(wdOrbit, 4));
+  wdInstGeo.setAttribute('aColor', new THREE.InstancedBufferAttribute(wdCol, 3));
+  wdInstGeo.setAttribute('aMeta', new THREE.InstancedBufferAttribute(wdMeta, 3));
+
+  const wdMat = new THREE.ShaderMaterial({
+    uniforms: {
+      uTime: { value: 0 },
+      uWarpOpacity: { value: 1.0 },
+      uAspect: { value: window.innerWidth / Math.max(window.innerHeight, 1) },
+      uMap: { value: starTex },
+    },
+    vertexShader: /* glsl */ `
+      attribute vec4 aOrbit;
+      attribute vec3 aColor;
+      attribute vec3 aMeta;
+      uniform float uTime;
+      uniform float uWarpOpacity;
+      uniform float uAspect;
+      varying vec2 vUv;
+      varying vec3 vColor;
+      varying float vAlpha;
+
+      void main() {
+        vUv = uv;
+        vColor = aColor;
+        if (uWarpOpacity <= 0.005) {
+          gl_Position = vec4(2.0, 2.0, 2.0, 1.0);
+          vAlpha = 0.0;
+          return;
+        }
+        float a = aOrbit.y - uTime * aOrbit.w;
+        vec3 wp = vec3(cos(a) * aOrbit.x, aOrbit.z, sin(a) * aOrbit.x);
+        vec4 clipC = projectionMatrix * modelViewMatrix * vec4(wp, 1.0);
+        if (clipC.w <= 0.15) {
+          gl_Position = vec4(2.0, 2.0, 2.0, 1.0);
+          vAlpha = 0.0;
+          return;
+        }
+        vec2 ndc = clipC.xy / clipC.w;
+        vec2 radial = vec2(ndc.x * uAspect, ndc.y - 0.02);
+        float dist = length(radial);
+        vec2 dir = dist > 0.002 ? radial / dist : vec2(0.0, -1.0);
+        vec2 perp = vec2(-dir.y, dir.x);
+
+        float sz = aMeta.x / max(clipC.w * 0.22, 0.45);
+        float len = sz * (1.8 + dist * 6.8);
+        float wid = sz * 0.85;
+        vec2 off = dir * (position.x * len) + perp * (position.y * wid);
+        off.x /= uAspect;
+
+        gl_Position = vec4(clipC.xy + off * clipC.w, clipC.z, clipC.w);
+        vAlpha = uWarpOpacity * smoothstep(0.05, 0.36, dist) * 0.72;
+      }
+    `,
+    fragmentShader: /* glsl */ `
+      uniform sampler2D uMap;
+      varying vec2 vUv;
+      varying vec3 vColor;
+      varying float vAlpha;
+      void main() {
+        if (vAlpha <= 0.004) discard;
+        vec4 tex = texture2D(uMap, vUv);
+        if (tex.a < 0.015) discard;
+        gl_FragColor = vec4(vColor * 1.18, tex.a * vAlpha);
+      }
+    `,
+    transparent: true,
+    blending: THREE.AdditiveBlending,
+    depthWrite: false,
+  });
+  const warpDiscMesh = new THREE.Mesh(wdInstGeo, wdMat);
+  warpDiscMesh.frustumCulled = false;
+  group.add(warpDiscMesh);
+
+  function update(t, morph, cameraRoll = 0) {
+    const overheadWindow = smoothstep(1.55, 2.05, t) * (1.0 - smoothstep(2.95, 3.55, t));
+    const horizon0 = 1.0 - smoothstep(0.25, 0.95, t);
+    const tilt1 = smoothstep(0.45, 1.05, t) * (1.0 - smoothstep(1.65, 2.15, t));
+    const horizon4 = smoothstep(3.30, 3.75, t) * (1.0 - smoothstep(4.02, 4.48, t));
+    const pulse = 0.94 + 0.06 * Math.sin(t * 4.0);
+
+    // 1. 中心太阳耀斑 & 赤道光幕 & 宝蓝地平线雾
+    const coreDip = 1.0 - overheadWindow * 0.96;
+    const coreS = lerp(1.95, 1.55, morph) * pulse * lerp(0.10, 1.0, coreDip);
+    coreStar.scale.set(coreS, coreS, 1);
+    coreStarMat.opacity = lerp(0.95, 0.72, morph) * coreDip;
+
+    const haloS = lerp(4.8, 3.6, morph) * pulse * lerp(0.10, 1.0, coreDip);
+    coreGoldHalo.scale.set(haloS, haloS * 0.45, 1);
+    coreGoldHaloMat.opacity = lerp(0.68, 0.48, morph) * coreDip;
+
+    basePoolMat.uniforms.uOpacity.value = morph * 0.74;
+
+    const beamVis = (1.0 - overheadWindow * 0.98) * (1.0 - smoothstep(4.05, 4.65, t));
+    equatorialBeam.scale.set(lerp(18.5, 15.0, horizon4), lerp(1.15, 0.85, horizon0), 1);
+    beamMat.rotation = -cameraRoll;
+    beamMat.opacity = clamp(beamVis * 0.92, 0.0, 0.94);
+
+    const hGlowVis = Math.max(horizon0, horizon4 * 0.85);
+    horizonGlow.visible = hGlowVis > 0.01;
+    horizonGlow.scale.set(16.0, 2.8, 1);
+    horizonGlowMat.rotation = -cameraRoll;
+    horizonGlowMat.opacity = hGlowVis * 0.34;
+
+    // 2. 域扭曲 FBM 暗烟丝雾螺旋星云圆盘（00:01 与 00:02 优雅旋转，00:04 后淡出避免干扰低空地平线）
+    const nebulaVis = smoothstep(0.55, 1.05, t) * (1.0 - smoothstep(3.15, 3.72, t));
+    spiralNebulaDisk.visible = nebulaVis > 0.005;
+    if (spiralNebulaDisk.visible) {
+      spiralDiskMat.uniforms.uTime.value = t;
+      spiralDiskMat.uniforms.uOpacity.value = nebulaVis;
+      spiralDiskMat.uniforms.uEyeHole.value = overheadWindow;
+    }
+
+    // 00:01 镶星纤细螺旋星轨（还原 step_35_shot_2 星光熠熠的纤细大弧轨！）
+    spiralArmBeads.visible = tilt1 > 0.005;
+    if (spiralArmBeads.visible) {
+      spiralArmBeads.rotation.y = -t * 0.22;
+      abMat.uniforms.uTime.value = t;
+      abMat.uniforms.uOpacity.value = tilt1 * 0.95;
+    }
+
+    // 3. 00:02 锐利双同心环 + 4,600 颗金钻星珠 + 纵向极轨细丝
+    innerRing.visible = overheadWindow > 0.005;
+    outerRing.visible = overheadWindow > 0.005;
+    polarArc.visible = overheadWindow > 0.005;
+    ringBeads.visible = overheadWindow > 0.005;
+    if (overheadWindow > 0.005) {
+      innerRing.material.uniforms.uTime.value = t;
+      innerRing.material.uniforms.uOpacity.value = overheadWindow * 0.92;
+      outerRing.material.uniforms.uTime.value = t;
+      outerRing.material.uniforms.uOpacity.value = overheadWindow * 0.84;
+      polarArc.material.uniforms.uTime.value = t;
+      polarArc.material.uniforms.uOpacity.value = overheadWindow * 0.58;
+      ringBeads.rotation.y = -t * 0.18;
+      rbMat.uniforms.uTime.value = t;
+      rbMat.uniforms.uOpacity.value = overheadWindow * 0.96;
+    }
+
+    // 00:00 地平线上方悬浮纤细冰白环（彻底告别横切前景底部的粗白带！）
+    horizonUpperRing.visible = horizon0 > 0.005;
+    if (horizonUpperRing.visible) {
+      horizonUpperRing.material.uniforms.uTime.value = t;
+      horizonUpperRing.material.uniforms.uOpacity.value = horizon0 * 0.42;
+    }
+
+    // 00:04.0 左上夜空流星高轨弧
+    highSkyArc.visible = horizon4 > 0.005;
+    if (highSkyArc.visible) {
+      highSkyArc.material.uniforms.uTime.value = t;
+      highSkyArc.material.uniforms.uOpacity.value = horizon4 * 0.72;
+    }
+
+    // 4. 00:02 漩涡之眼中心初醒冰晶尖塔
+    emergingSpire.visible = overheadWindow > 0.005;
+    spireFlare.visible = overheadWindow > 0.005;
+    if (overheadWindow > 0.005) {
+      spireMat.uniforms.uTime.value = t;
+      spireMat.uniforms.uOpacity.value = overheadWindow;
+      const grow = lerp(0.55, 1.05, smoothstep(1.8, 2.5, t));
+      emergingSpire.scale.set(grow, grow, grow);
+      emergingSpire.rotation.y = t * 0.65;
+      spireFlare.scale.setScalar(1.38 * grow);
+      spireFlareMat.opacity = overheadWindow * 0.90;
+    }
+
+    // 5. 34,000 颗极细星尘底盘 + 00:00 & 00:04.0 前景冲刺虚化星海
+    discMat.uniforms.uTime.value = t;
+    discMat.uniforms.uMorph.value = morph;
+    discMat.uniforms.uEyeDim.value = overheadWindow;
+
+    wdMat.uniforms.uTime.value = t;
+    wdMat.uniforms.uWarpOpacity.value = Math.max(horizon0, horizon4 * 0.88);
+  }
+
+  function onResize(width, height) {
+    const pr = Math.min(window.devicePixelRatio, 1.5);
+    discMat.uniforms.uPixelRatio.value = pr;
+    rbMat.uniforms.uPixelRatio.value = pr;
+    abMat.uniforms.uPixelRatio.value = pr;
+    wdMat.uniforms.uAspect.value = width / Math.max(height, 1);
+  }
+
+  return { group, update, onResize };
+}

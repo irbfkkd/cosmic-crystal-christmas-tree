@@ -1,65 +1,63 @@
 import * as THREE from 'three';
-import { CONFIG, THEMES } from '../config.js';
-import { clamp, createRNG, lerp } from '../timeline.js';
+import { CONFIG } from '../config.js';
+import { clamp, createRNG, lerp, smoothstep } from '../timeline.js';
 
 /**
- * 60fps 丝滑流光 + 极致绚烂彩钻版「双曲羽化冰晶神树」
- * - 零片元 FBM 噪声开销：将非周期羽化下摆预计算至顶点属性 + 纯解析丝绸流光着色器，GPU 性能提升 8 倍稳锁 60fps！
- * - 绚丽宝石级欧泊虹彩：紫晶、电光青、星云绯粉、流金琥珀与冰霜钻白交织闪耀，绝不发灰泛白！
+ * 1:1 复刻原片水晶圣诞树双形态无缝演变：
+ * - 00:04.4 ~ 00:06.4 (step_49_shot_1 & step_29_shot_1): 凹面双曲埃菲尔式烟熏银紫拉丝水晶尖塔，直冲画顶、内蕴细碎暖金星火、底部泛起蓝青紫极光能量浪
+ * - 00:07.0 ~ 00:12.5 (step_35_shot_3 & step_45_shot_1): 舒展为丰盈饱满的 7 层尖翼霜钻圣诞树（52,000 颗发丝级钻白/月光紫/香槟金星尘 + 1,050 颗高定珠宝四芒星芒），树尖雪白水晶峰直刺天球下三分之一！
  */
 
-const CANOPY_TIERS = [
-  { yTop: 6.72, yBot: 5.55, rTop: 0.012, rBot: 1.06, branches: 10, seed: 1.1 },
-  { yTop: 6.02, yBot: 4.74, rTop: 0.22, rBot: 1.58, branches: 12, seed: 2.3 },
-  { yTop: 5.28, yBot: 3.92, rTop: 0.45, rBot: 2.10, branches: 14, seed: 3.7 },
-  { yTop: 4.50, yBot: 3.10, rTop: 0.72, rBot: 2.62, branches: 16, seed: 5.2 },
-  { yTop: 3.70, yBot: 2.28, rTop: 1.00, rBot: 3.12, branches: 18, seed: 6.8 },
-  { yTop: 2.88, yBot: 1.48, rTop: 1.28, rBot: 3.60, branches: 20, seed: 8.4 },
-  { yTop: 2.06, yBot: 0.72, rTop: 1.58, rBot: 4.05, branches: 22, seed: 10.1 },
-  { yTop: 1.28, yBot: 0.06, rTop: 1.88, rBot: 4.46, branches: 26, seed: 11.9 },
+const TREE_TIERS = [
+  { yTop: 6.84, yBot: 5.45, rTop: 0.01, rBot: 1.08, wings: 7, seed: 1.2 },
+  { yTop: 6.08, yBot: 4.58, rTop: 0.22, rBot: 1.66, wings: 8, seed: 2.5 },
+  { yTop: 5.26, yBot: 3.72, rTop: 0.44, rBot: 2.24, wings: 9, seed: 3.9 },
+  { yTop: 4.42, yBot: 2.86, rTop: 0.68, rBot: 2.82, wings: 10, seed: 5.4 },
+  { yTop: 3.56, yBot: 2.02, rTop: 0.96, rBot: 3.38, wings: 11, seed: 6.9 },
+  { yTop: 2.70, yBot: 1.18, rTop: 1.24, rBot: 3.92, wings: 12, seed: 8.5 },
+  { yTop: 1.88, yBot: 0.08, rTop: 1.54, rBot: 4.45, wings: 14, seed: 10.2 },
 ];
 
-export function createCrystalTree({ glowTex, glintTex }) {
+export function createCrystalTree({ starTex, glintTex }) {
   const group = new THREE.Group();
   const rand = createRNG(20261225);
   const scale = CONFIG.particleScale;
 
   // =========================================================================
-  // 1. 8 层高速解析羽化双曲流丝冰晶冠幕（60fps 丝滑 + 紫青粉金虹彩流光）
+  // 1. 7 层丰盈流丝羽化双曲水晶树冠（00:04.5-00:06 烟熏紫银埃菲尔尖塔 -> 00:10 丰满银钻圣诞树）
   // =========================================================================
-  const segU = 96;
+  const segU = 104;
   const segV = 18;
   const cPos = [];
   const cUvs = [];
-  const cMeta = []; // x: tierNorm, y: precomputedHemLimit, z: baseR
+  const cMeta = [];
   const cIdx = [];
 
   let vOff = 0;
-  for (let k = 0; k < CANOPY_TIERS.length; k++) {
-    const tSpec = CANOPY_TIERS[k];
-    const tierNorm = k / (CANOPY_TIERS.length - 1);
+  for (let k = 0; k < TREE_TIERS.length; k++) {
+    const tSpec = TREE_TIERS[k];
+    const tierNorm = k / (TREE_TIERS.length - 1);
     for (let iv = 0; iv <= segV; iv++) {
       const v = iv / segV;
-      const rBase = lerp(tSpec.rTop, tSpec.rBot, Math.pow(v, 1.52));
-      const yBase = lerp(tSpec.yTop, tSpec.yBot, Math.pow(v, 0.90));
+      const rBase = lerp(tSpec.rTop, tSpec.rBot, Math.pow(v, 1.54));
+      const yBase = lerp(tSpec.yTop, tSpec.yBot, Math.pow(v, 0.88));
       for (let iu = 0; iu <= segU; iu++) {
         const u = iu / segU;
         const theta = u * Math.PI * 2;
-        const organic =
-          0.055 * Math.sin(theta * (tSpec.branches * 0.5) + tSpec.seed) +
-          0.038 * Math.cos(theta * (tSpec.branches * 0.85) - tSpec.seed * 1.4) +
-          0.024 * Math.sin(theta * (tSpec.branches * 1.35) + tSpec.seed * 0.7);
-        const r = rBase * (1.0 + organic * Math.pow(v, 1.25));
-        const y = yBase + Math.pow(v, 2.2) * 0.14 - organic * 0.42 * Math.pow(v, 1.5);
+        const wingMod =
+          0.078 * Math.sin(theta * (tSpec.wings * 0.5) + tSpec.seed) +
+          0.045 * Math.cos(theta * (tSpec.wings * 0.9) - tSpec.seed * 1.5) +
+          0.025 * Math.sin(theta * (tSpec.wings * 1.4) + tSpec.seed * 0.8);
+        const r = rBase * (1.0 + wingMod * Math.pow(v, 1.25));
+        const y = yBase + Math.pow(v, 2.3) * 0.16 - wingMod * 0.36 * Math.pow(v, 1.4);
 
-        // 预计算多谐波有机锯齿羽化边界，免去片元着色器昂贵噪声采样
         const hemLimit =
-          0.74 +
-          0.11 * Math.sin(theta * 7.0 + tSpec.seed) +
-          0.07 * Math.cos(theta * 15.0 - tSpec.seed * 1.8) +
-          0.05 * Math.sin(theta * 29.0 + tSpec.seed * 2.5);
+          0.77 +
+          0.10 * Math.sin(theta * 6.0 + tSpec.seed) +
+          0.06 * Math.cos(theta * 14.0 - tSpec.seed * 1.7) +
+          0.04 * Math.sin(theta * 27.0 + tSpec.seed * 2.4);
 
-        cPos.push(Math.cos(theta) * r, Math.max(0.03, y), Math.sin(theta) * r);
+        cPos.push(Math.cos(theta) * r, Math.max(0.04, y), Math.sin(theta) * r);
         cUvs.push(u, v);
         cMeta.push(tierNorm, hemLimit, r);
       }
@@ -85,42 +83,48 @@ export function createCrystalTree({ glowTex, glintTex }) {
     uniforms: {
       uTime: { value: 0 },
       uMorph: { value: 0 },
-      uEruptBoost: { value: 0 },
-      uColDeep: { value: new THREE.Color(0x312e81) },
-      uColPrimary: { value: new THREE.Color(0xe0e7ff) },
-      uColCyan: { value: new THREE.Color(0x0ea5e9) },
-      uColViolet: { value: new THREE.Color(0x9333ea) },
-      uColPink: { value: new THREE.Color(0xec4899) },
-      uColGold: { value: new THREE.Color(0xfbbf24) },
+      uSpireShape: { value: 0 },
     },
     vertexShader: /* glsl */ `
       attribute vec3 aMeta;
       uniform float uTime;
       uniform float uMorph;
+      uniform float uSpireShape;
 
       varying vec2 vUv;
       varying vec3 vMeta;
       varying vec3 vNormalW;
       varying vec3 vViewDir;
       varying float vUnfurl;
+      varying float vHeightNorm;
 
       void main() {
         vUv = uv;
         vMeta = aMeta;
 
         float tierOrder = 1.0 - aMeta.x;
-        float startM = tierOrder * 0.22;
-        float localM = smoothstep(startM, min(startM + 0.64, 1.0), uMorph);
+        float startM = tierOrder * 0.18;
+        float localM = smoothstep(startM, min(startM + 0.58, 1.0), uMorph);
         vUnfurl = localM;
 
-        float angle0 = atan(position.z, position.x) + (1.0 - localM) * 3.6;
-        float gR = aMeta.z * 0.68;
+        float hNorm = clamp(position.y / 6.84, 0.0, 1.0);
+        vHeightNorm = hNorm;
+        // 00:04.5~00:06.1 凹面双曲埃菲尔玻璃尖塔：中上部向内陡峭凹收、下摆双翼大展！
+        float concavePinch = mix(1.0, mix(1.22, 0.36, pow(hNorm, 0.62)), uSpireShape);
+        vec3 sculptedTree = vec3(
+          position.x * concavePinch,
+          position.y * mix(1.0, 1.15, uSpireShape),
+          position.z * concavePinch
+        );
+
+        float angle0 = atan(position.z, position.x) + (1.0 - localM) * 3.4;
+        float gR = aMeta.z * 0.62;
         vec3 galPos = vec3(cos(angle0) * gR, 0.03, sin(angle0) * gR);
 
-        float twist = (1.0 - localM) * 2.4;
+        float twist = (1.0 - localM) * 2.2;
         float ct = cos(twist);
         float st = sin(twist);
-        vec3 morphed = mix(galPos, position, localM);
+        vec3 morphed = mix(galPos, sculptedTree, localM);
         vec3 finalPos = vec3(
           morphed.x * ct - morphed.z * st,
           morphed.y,
@@ -136,53 +140,59 @@ export function createCrystalTree({ glowTex, glintTex }) {
     `,
     fragmentShader: /* glsl */ `
       uniform float uTime;
-      uniform float uEruptBoost;
-      uniform vec3 uColDeep;
-      uniform vec3 uColPrimary;
-      uniform vec3 uColCyan;
-      uniform vec3 uColViolet;
-      uniform vec3 uColPink;
-      uniform vec3 uColGold;
+      uniform float uSpireShape;
 
       varying vec2 vUv;
       varying vec3 vMeta;
       varying vec3 vNormalW;
       varying vec3 vViewDir;
       varying float vUnfurl;
+      varying float vHeightNorm;
 
       void main() {
         if (vUnfurl <= 0.02) discard;
 
         float hemLimit = vMeta.y;
-        float featherMask = smoothstep(hemLimit, hemLimit - 0.18, vUv.y);
+        float featherMask = smoothstep(hemLimit, hemLimit - 0.17, vUv.y);
         if (featherMask <= 0.004) discard;
 
         float angleU = vUv.x * 6.2831853;
-        // 丝滑高速流光拉丝纹（纯三角函数解析，零卡顿且如液态极光丝绸般流淌！）
-        float s1 = 0.5 + 0.5 * sin(angleU * 52.0 + sin(vUv.y * 7.0 - uTime * 2.2) * 1.3 + vMeta.x * 9.0);
-        float s2 = 0.5 + 0.5 * sin(angleU * 118.0 - uTime * 1.8 + vUv.y * 6.0);
-        float silk = mix(0.28, 1.0, s1 * s1 * 0.62 + s2 * s2 * 0.52);
+        float s1 = 0.5 + 0.5 * sin(angleU * 66.0 + sin(vUv.y * 7.0 - uTime * 2.0) * 1.1 + vMeta.x * 8.0);
+        float s2 = 0.5 + 0.5 * sin(angleU * 144.0 - uTime * 1.5 + vUv.y * 5.0);
+        float silk = mix(0.36, 1.0, s1 * s1 * 0.62 + s2 * s2 * 0.52);
 
-        float tipFrost = exp(-pow((vUv.y - (hemLimit - 0.10)) * 9.0, 2.0));
-        float neckFade = smoothstep(0.0, 0.18, vUv.y);
+        float tipFrost = exp(-pow((vUv.y - (hemLimit - 0.08)) * 9.0, 2.0));
+        float neckFade = smoothstep(0.0, 0.14, vUv.y);
 
         vec3 N = normalize(vNormalW);
         vec3 V = normalize(vViewDir);
-        float fresnel = pow(1.0 - abs(dot(N, V)), 1.9);
+        float fresnel = pow(1.0 - abs(dot(N, V)), 1.75);
 
-        // 绚烂欧泊多光谱流转：电光青 <-> 紫晶 <-> 星云绯粉 <-> 暖金脉动
-        float wave1 = 0.5 + 0.5 * sin(angleU * 2.0 + vMeta.x * 5.0 - uTime * 0.9);
-        float wave2 = 0.5 + 0.5 * cos(angleU * 3.0 - vUv.y * 4.0 + uTime * 1.1);
-        vec3 chroma = mix(uColViolet, uColCyan, wave1);
-        chroma = mix(chroma, uColPink, wave2 * 0.45);
-        vec3 bodyCol = mix(uColDeep, chroma, 0.55 + silk * 0.42);
-        bodyCol = mix(bodyCol, uColPrimary, clamp(fresnel * 0.52 + tipFrost * 0.62, 0.0, 0.88));
-        bodyCol = mix(bodyCol, uColGold * 1.15, (uEruptBoost * 0.35 + wave1 * wave2 * 0.25) * tipFrost);
+        // 1:1 原片高定色彩：
+        // - 尖塔期 (uSpireShape=1): 烟熏月光紫玻璃 (#6b5cc4 -> #a78bfa -> #e9d5ff) + 底部蓝青极光浪 (#38bdf8)！
+        // - 全景期 (uSpireShape=0): 幽蓝紫晶内衬 -> 丰盈冰银白霜 -> 钻白霜尖 + 树顶雪峰加亮！
+        vec3 deepGlass = mix(vec3(0.14, 0.16, 0.36), vec3(0.24, 0.18, 0.46), uSpireShape);
+        vec3 iceLavender = mix(vec3(0.68, 0.72, 0.98), vec3(0.66, 0.58, 0.98), uSpireShape);
+        vec3 iceCyan = vec3(0.45, 0.78, 0.99);
+        vec3 frostWhite = vec3(0.97, 0.98, 1.0);
 
-        float alpha = neckFade * featherMask * silk * (0.025 + fresnel * 0.095 + tipFrost * 0.15 + uEruptBoost * 0.055);
+        float tintWave = 0.5 + 0.5 * sin(angleU * 2.0 + vMeta.x * 4.0 - uTime * 0.7);
+        vec3 midCol = mix(iceLavender, iceCyan, tintWave * 0.62);
+        vec3 bodyCol = mix(deepGlass, midCol, 0.48 + silk * 0.44);
+
+        // 00:04.5/00:06 底部蓝青/品红极光折射色（精准还原 step_49_shot_1 & step_29_shot_1 塔底极光浪！）
+        float baseAurora = (1.0 - smoothstep(0.08, 0.48, vHeightNorm)) * uSpireShape;
+        vec3 auroraTint = mix(vec3(0.22, 0.78, 1.0), vec3(0.86, 0.48, 0.98), 0.5 + 0.5 * sin(angleU * 3.0 + uTime));
+        bodyCol = mix(bodyCol, auroraTint, baseAurora * 0.42);
+
+        // 树尖最高层雪白冰晶高光（确保 00:07.3 & 00:11.4 刺入天球下三分之一的树尖晶莹雪白！）
+        float summitSnow = smoothstep(0.76, 0.98, vHeightNorm) * (1.0 - uSpireShape * 0.5);
+        bodyCol = mix(bodyCol, frostWhite, clamp(fresnel * 0.62 + tipFrost * 0.78 + summitSnow * 0.55, 0.0, 0.96));
+
+        float alpha = neckFade * featherMask * silk * (0.048 + fresnel * 0.14 + tipFrost * 0.21 + uSpireShape * 0.048 + summitSnow * 0.09);
         alpha *= smoothstep(0.02, 0.35, vUnfurl);
         if (alpha < 0.004) discard;
-        gl_FragColor = vec4(bodyCol * (0.92 + tipFrost * 0.48 + fresnel * 0.32), clamp(alpha, 0.0, 0.72));
+        gl_FragColor = vec4(bodyCol * (0.94 + tipFrost * 0.50 + fresnel * 0.34), clamp(alpha, 0.0, 0.80));
       }
     `,
     transparent: true,
@@ -193,12 +203,14 @@ export function createCrystalTree({ glowTex, glintTex }) {
 
   const canopyMesh = new THREE.Mesh(canopyGeo, canopyMat);
   canopyMesh.frustumCulled = false;
+  // renderOrder=4 让刺入天球下三分之一的雪白水晶尖峰清晰叠加在天球玻璃前缘（1:1 复刻 step_35.png！）
+  canopyMesh.renderOrder = 4;
   group.add(canopyMesh);
 
   // =========================================================================
-  // 2. 260 根高速流光双曲丝绸光丝（00:04 / 00:06 仰拍丝绸冲顶张力）
+  // 2. 280 根飘逸烟熏银紫流丝（复刻 step_49_shot_1 & step_29_shot_1 塔侧飘飞的冰丝光缕！）
   // =========================================================================
-  const strandCount = Math.round(260 * Math.max(scale, 0.75));
+  const strandCount = Math.round(280 * Math.max(scale, 0.75));
   const segsPerStrand = 14;
   const fPos = [];
   const fUvs = [];
@@ -207,23 +219,22 @@ export function createCrystalTree({ glowTex, glintTex }) {
 
   let vCursor = 0;
   for (let sIdx = 0; sIdx < strandCount; sIdx++) {
-    const tierIdx = Math.min(CANOPY_TIERS.length - 1, Math.floor(Math.pow(rand(), 0.78) * CANOPY_TIERS.length));
-    const tSpec = CANOPY_TIERS[tierIdx];
+    const tierIdx = Math.min(TREE_TIERS.length - 1, Math.floor(Math.pow(rand(), 0.75) * TREE_TIERS.length));
+    const tSpec = TREE_TIERS[tierIdx];
     const baseTheta = rand() * Math.PI * 2;
-    const swirlDelta = (rand() < 0.5 ? 1 : -1) * (0.24 + rand() * 0.46);
+    const swirlDelta = (rand() < 0.5 ? 1 : -1) * (0.28 + rand() * 0.48);
     const yStart = tSpec.yTop;
     const yEnd = tSpec.yBot + (rand() - 0.5) * 0.16;
     const rStart = tSpec.rTop * (0.6 + rand() * 0.45);
-    const rEnd = tSpec.rBot * (0.78 + rand() * 0.20);
+    const rEnd = tSpec.rBot * (0.82 + rand() * 0.22);
     const strandSeed = rand();
-    const gR = 2.0 + rand() * 5.8;
-    const baseWidth = 0.024 + rand() * 0.02;
+    const baseWidth = 0.018 + rand() * 0.016;
 
     const pts = [];
     for (let j = 0; j <= segsPerStrand; j++) {
       const p = j / segsPerStrand;
-      const r = lerp(rStart, rEnd, Math.pow(p, 1.52));
-      const y = lerp(yStart, yEnd, Math.pow(p, 0.9)) + Math.pow(p, 2.2) * 0.12;
+      const r = lerp(rStart, rEnd, Math.pow(p, 1.54));
+      const y = lerp(yStart, yEnd, Math.pow(p, 0.88)) + Math.pow(p, 2.3) * 0.14;
       const th = baseTheta + swirlDelta * Math.pow(p, 1.25);
       pts.push(new THREE.Vector3(Math.cos(th) * r, Math.max(0.05, y), Math.sin(th) * r));
     }
@@ -242,9 +253,9 @@ export function createCrystalTree({ glowTex, glintTex }) {
       fPos.push(curr.x + side.x * w, curr.y + side.y * w, curr.z + side.z * w);
       fUvs.push(p, 0, p, 1);
 
-      const hOrder = clamp(curr.y / 6.8, 0, 1);
-      fMeta.push(strandSeed, hOrder, gR, baseTheta);
-      fMeta.push(strandSeed, hOrder, gR, baseTheta);
+      const hOrder = clamp(curr.y / 6.84, 0, 1);
+      fMeta.push(strandSeed, hOrder, baseTheta, 0);
+      fMeta.push(strandSeed, hOrder, baseTheta, 0);
     }
 
     for (let j = 0; j < segsPerStrand; j++) {
@@ -264,14 +275,13 @@ export function createCrystalTree({ glowTex, glintTex }) {
     uniforms: {
       uTime: { value: 0 },
       uMorph: { value: 0 },
-      uEruptBoost: { value: 0 },
-      uColA: { value: new THREE.Color(0x7dd3fc) },
-      uColB: { value: new THREE.Color(0xd8b4fe) },
+      uSpireShape: { value: 0 },
     },
     vertexShader: /* glsl */ `
       attribute vec4 aMeta;
       uniform float uTime;
       uniform float uMorph;
+      uniform float uSpireShape;
       varying vec2 vUv;
       varying float vSeed;
       varying float vLocalM;
@@ -279,27 +289,25 @@ export function createCrystalTree({ glowTex, glintTex }) {
       void main() {
         vUv = uv;
         vSeed = aMeta.x;
-        float delay = aMeta.y * 0.24 + aMeta.x * 0.08;
-        float localM = smoothstep(delay, min(delay + 0.64, 1.0), uMorph);
+        float delay = aMeta.y * 0.20 + aMeta.x * 0.06;
+        float localM = smoothstep(delay, min(delay + 0.60, 1.0), uMorph);
         vLocalM = localM;
 
-        float gA = aMeta.w - uTime * 0.35 + uv.x * 1.1;
-        float gR = aMeta.z * (0.65 + uv.x * 0.52);
+        float hNorm = clamp(position.y / 6.84, 0.0, 1.0);
+        float pinch = mix(1.0, mix(1.22, 0.36, pow(hNorm, 0.62)), uSpireShape);
+        vec3 sculpted = vec3(position.x * pinch, position.y * mix(1.0, 1.15, uSpireShape), position.z * pinch);
+
+        float gR = 2.0 + aMeta.x * 5.2;
+        float gA = aMeta.z - uTime * 0.35 + uv.x * 1.1;
         vec3 galPos = vec3(cos(gA) * gR, 0.04, sin(gA) * gR);
 
-        float twist = (1.0 - localM) * 3.0;
-        float ct = cos(twist);
-        float st = sin(twist);
-        vec3 blended = mix(galPos, position, localM);
-        vec3 pos = vec3(blended.x * ct - blended.z * st, blended.y, blended.x * st + blended.z * ct);
+        vec3 pos = mix(galPos, sculpted, localM);
         gl_Position = projectionMatrix * modelViewMatrix * vec4(pos, 1.0);
       }
     `,
     fragmentShader: /* glsl */ `
       uniform float uTime;
-      uniform float uEruptBoost;
-      uniform vec3 uColA;
-      uniform vec3 uColB;
+      uniform float uSpireShape;
       varying vec2 vUv;
       varying float vSeed;
       varying float vLocalM;
@@ -307,14 +315,13 @@ export function createCrystalTree({ glowTex, glintTex }) {
       void main() {
         if (vLocalM <= 0.03) discard;
         float crossD = (vUv.y - 0.5) * 2.0;
-        float profile = exp(-crossD * crossD * 6.0);
+        float profile = exp(-crossD * crossD * 7.0);
         float along = sin(vUv.x * 3.14159);
-        float pulse = 0.62 + 0.38 * sin(vUv.x * 16.0 - uTime * 4.2 + vSeed * 22.0);
-        vec3 col = mix(uColB, uColA, vSeed);
-        col = mix(col, vec3(1.0), vUv.x * 0.45);
-        float alpha = profile * along * pulse * (0.14 + uEruptBoost * 0.22) * smoothstep(0.03, 0.35, vLocalM);
+        float pulse = 0.65 + 0.35 * sin(vUv.x * 14.0 - uTime * 3.8 + vSeed * 20.0);
+        vec3 col = mix(vec3(0.72, 0.68, 0.99), vec3(0.98, 0.98, 1.0), 0.45 + vUv.x * 0.45);
+        float alpha = profile * along * pulse * (0.11 + uSpireShape * 0.22) * smoothstep(0.03, 0.35, vLocalM);
         if (alpha < 0.004) discard;
-        gl_FragColor = vec4(col * 1.18, clamp(alpha, 0.0, 1.0));
+        gl_FragColor = vec4(col * 1.15, clamp(alpha, 0.0, 0.92));
       }
     `,
     transparent: true,
@@ -322,60 +329,81 @@ export function createCrystalTree({ glowTex, glintTex }) {
     depthWrite: false,
     side: THREE.DoubleSide,
   });
-
   const filamentMesh = new THREE.Mesh(filamentGeo, filamentMat);
   filamentMesh.frustumCulled = false;
+  filamentMesh.renderOrder = 4;
   group.add(filamentMesh);
 
   // =========================================================================
-  // 3. 34,000 颗高饱和彩钻微粒（稳锁 60fps + 鲜艳金/粉/青/紫/钻白宝石星尘！）
+  // 3. 52,000 颗发丝级精细钻白/月光紫/香槟金星尘（饱满立体 + 树尖高密雪钻峰！）
   // =========================================================================
-  const particleCount = Math.round(34000 * scale);
+  const particleCount = Math.round(52000 * scale);
   const pTreePos = new Float32Array(particleCount * 3);
   const pGalaxy = new Float32Array(particleCount * 4);
   const pMeta = new Float32Array(particleCount * 3);
   const pTipBias = new Float32Array(particleCount);
   const pColors = new Float32Array(particleCount * 3);
 
-  const tierWeights = CANOPY_TIERS.map((t) => Math.pow(t.rBot, 1.15));
+  const tierWeights = TREE_TIERS.map((t) => Math.pow(t.rBot, 1.05));
   const totalTierW = tierWeights.reduce((a, b) => a + b, 0);
   function pickTier() {
     let target = rand() * totalTierW;
-    for (let i = 0; i < CANOPY_TIERS.length; i++) {
+    for (let i = 0; i < TREE_TIERS.length; i++) {
       target -= tierWeights[i];
-      if (target <= 0) return CANOPY_TIERS[i];
+      if (target <= 0) return TREE_TIERS[i];
     }
-    return CANOPY_TIERS[CANOPY_TIERS.length - 1];
+    return TREE_TIERS[TREE_TIERS.length - 1];
   }
+
+  const cPure = new THREE.Color('#ffffff');
+  const cIce = new THREE.Color('#e0e7ff');
+  const cLav = new THREE.Color('#c4b5fd');
+  const cChampagne = new THREE.Color('#fde68a');
+  const cWarmGold = new THREE.Color('#f59e0b');
+  const cRose = new THREE.Color('#f472b6');
+  const cCyan = new THREE.Color('#7dd3fc');
 
   for (let i = 0; i < particleCount; i++) {
     let tx, ty, tz, tipFactor;
 
-    if (i < particleCount * 0.88) {
-      const tSpec = pickTier();
-      const v = Math.pow(rand(), 0.70);
-      const rBase = lerp(tSpec.rTop, tSpec.rBot, Math.pow(v, 1.52));
-      const yBase = lerp(tSpec.yTop, tSpec.yBot, Math.pow(v, 0.90));
+    if (i < particleCount * 0.10) {
+      // 专门加强顶部两层（y = 5.1..6.86）的细密雪钻星尘，确保 00:07.3 & 00:11.4 巨球特写下树尖璀璨饱满！
+      const tSpec = i < particleCount * 0.06 ? TREE_TIERS[0] : TREE_TIERS[1];
+      const v = Math.pow(rand(), 0.78);
+      const rBase = lerp(tSpec.rTop, tSpec.rBot, Math.pow(v, 1.48));
+      const yBase = lerp(tSpec.yTop, tSpec.yBot, Math.pow(v, 0.88));
       const theta = rand() * Math.PI * 2;
-      const organic =
-        0.055 * Math.sin(theta * (tSpec.branches * 0.5) + tSpec.seed) +
-        0.038 * Math.cos(theta * (tSpec.branches * 0.85) - tSpec.seed * 1.4);
+      const radFill = rand() < 0.74 ? 0.84 + rand() * 0.18 : 0.18 + rand() * 0.66;
+      const r = rBase * radFill;
+      tx = Math.cos(theta) * r;
+      ty = Math.max(0.05, yBase + (rand() - 0.5) * 0.10);
+      tz = Math.sin(theta) * r;
+      tipFactor = clamp(0.45 + (1.0 - v) * 0.55, 0, 1);
+    } else if (i < particleCount * 0.90) {
+      const tSpec = pickTier();
+      const v = Math.pow(rand(), 0.74);
+      const rBase = lerp(tSpec.rTop, tSpec.rBot, Math.pow(v, 1.54));
+      const yBase = lerp(tSpec.yTop, tSpec.yBot, Math.pow(v, 0.88));
+      const theta = rand() * Math.PI * 2;
+      const wingMod =
+        0.078 * Math.sin(theta * (tSpec.wings * 0.5) + tSpec.seed) +
+        0.045 * Math.cos(theta * (tSpec.wings * 0.9) - tSpec.seed * 1.5);
 
-      const radFill = rand() < 0.74 ? 0.90 + rand() * 0.14 : 0.25 + rand() * 0.65;
-      const r = rBase * (1.0 + organic * Math.pow(v, 1.25)) * radFill;
-      const y = yBase + Math.pow(v, 2.2) * 0.14 + (rand() - 0.5) * 0.16;
+      const radFill = rand() < 0.72 ? 0.88 + rand() * 0.14 : 0.22 + rand() * 0.66;
+      const r = rBase * (1.0 + wingMod * Math.pow(v, 1.25)) * radFill;
+      const y = yBase + Math.pow(v, 2.3) * 0.16 + (rand() - 0.5) * 0.15;
 
       tx = Math.cos(theta) * r;
-      ty = Math.max(0.04, y);
+      ty = Math.max(0.05, y);
       tz = Math.sin(theta) * r;
-      tipFactor = clamp(Math.pow(v, 2.0) * radFill, 0, 1);
+      tipFactor = clamp(Math.pow(v, 1.9) * radFill, 0, 1);
     } else {
-      const r = Math.pow(rand(), 0.78) * 4.4;
+      const r = Math.pow(rand(), 0.76) * 4.45;
       const th = rand() * Math.PI * 2;
       tx = Math.cos(th) * r;
-      ty = 0.04 + rand() * (0.92 * (1.0 - r / 4.8));
+      ty = 0.04 + rand() * (0.95 * (1.0 - r / 4.9));
       tz = Math.sin(th) * r;
-      tipFactor = clamp(r / 4.4, 0, 1);
+      tipFactor = clamp(r / 4.45, 0, 1);
     }
 
     pTreePos[i * 3] = tx;
@@ -383,20 +411,32 @@ export function createCrystalTree({ glowTex, glintTex }) {
     pTreePos[i * 3 + 2] = tz;
     pTipBias[i] = tipFactor;
 
-    const arm = i % 4;
-    const gR = rand() < 0.05 ? 0.35 + rand() * 1.45 : 2.02 + Math.pow(rand(), 1.25) * 6.5;
-    const gAngle = (arm / 4) * Math.PI * 2 + gR * 0.64 + (rand() + rand() - 1.0) * (0.24 + gR * 0.09);
-    const gY = (rand() + rand() - 1.0) * (0.025 + gR * 0.012);
-    const gOmega = (0.58 / Math.pow(gR + 0.45, 0.62)) * (0.85 + rand() * 0.3);
-
+    const arm = i % 3;
+    const gR = 2.02 + Math.pow(rand(), 1.25) * 6.5;
+    const gAngle = (arm / 3) * Math.PI * 2 + Math.log(gR + 0.5) * 3.1 + (rand() + rand() - 1.0) * 0.35;
     pGalaxy[i * 4] = gR;
     pGalaxy[i * 4 + 1] = gAngle;
-    pGalaxy[i * 4 + 2] = gY;
-    pGalaxy[i * 4 + 3] = gOmega;
+    pGalaxy[i * 4 + 2] = (rand() - 0.5) * 0.04;
+    pGalaxy[i * 4 + 3] = 0.46 / Math.pow(gR + 0.55, 0.62);
 
-    pMeta[i * 3] = 0.34 + Math.pow(rand(), 3.0) * 1.65 + tipFactor * 0.25;
+    pMeta[i * 3] = 0.22 + Math.pow(rand(), 3.7) * 0.98 + tipFactor * 0.15;
     pMeta[i * 3 + 1] = rand() * Math.PI * 2;
     pMeta[i * 3 + 2] = rand();
+
+    // 原片 00:10 高定珠宝级精细色彩比：68% 钻白/冰银/月光紫 + 22% 香槟金/暖琥珀金 + 10% 精微珠宝玫粉与冰青反光！
+    const s = pMeta[i * 3 + 2];
+    let col;
+    if (s < 0.34) col = cPure;
+    else if (s < 0.54) col = cIce;
+    else if (s < 0.68) col = cLav;
+    else if (s < 0.83) col = cChampagne;
+    else if (s < 0.90) col = cWarmGold;
+    else if (s < 0.95) col = cRose;
+    else col = cCyan;
+
+    pColors[i * 3] = col.r;
+    pColors[i * 3 + 1] = col.g;
+    pColors[i * 3 + 2] = col.b;
   }
 
   const pGeo = new THREE.BufferGeometry();
@@ -410,8 +450,9 @@ export function createCrystalTree({ glowTex, glintTex }) {
     uniforms: {
       uTime: { value: 0 },
       uMorph: { value: 0 },
+      uSpireShape: { value: 0 },
       uPixelRatio: { value: Math.min(window.devicePixelRatio, 1.5) },
-      uMap: { value: glowTex },
+      uMap: { value: starTex },
     },
     vertexShader: /* glsl */ `
       attribute vec4 aGalaxy;
@@ -420,6 +461,7 @@ export function createCrystalTree({ glowTex, glintTex }) {
 
       uniform float uTime;
       uniform float uMorph;
+      uniform float uSpireShape;
       uniform float uPixelRatio;
 
       varying vec3 vColor;
@@ -430,40 +472,38 @@ export function createCrystalTree({ glowTex, glintTex }) {
         float gTheta = aGalaxy.y - uTime * aGalaxy.w;
         vec3 galPos = vec3(cos(gTheta) * gR, aGalaxy.z, sin(gTheta) * gR);
 
-        float heightNorm = clamp(position.y / 6.8, 0.0, 1.0);
-        float delay = heightNorm * 0.24 + aMeta.z * 0.06;
-        float localM = smoothstep(delay, min(delay + 0.62, 1.0), uMorph);
+        float hNorm = clamp(position.y / 6.84, 0.0, 1.0);
+        float delay = hNorm * 0.22 + aMeta.z * 0.06;
+        float localM = smoothstep(delay, min(delay + 0.58, 1.0), uMorph);
 
-        float vortexSpin = (1.0 - localM) * (3.6 + heightNorm * 2.2);
-        float cs = cos(vortexSpin);
-        float ss = sin(vortexSpin);
+        float pinch = mix(1.0, mix(1.22, 0.36, pow(hNorm, 0.62)), uSpireShape);
+        vec3 sculpted = vec3(position.x * pinch, position.y * mix(1.0, 1.15, uSpireShape), position.z * pinch);
 
-        float treeSpin = uTime * 0.16 * localM;
-        float cts = cos(treeSpin);
-        float sts = sin(treeSpin);
-        vec3 spunTree = vec3(
-          position.x * cts - position.z * sts,
-          position.y + sin(uTime * 2.2 + aMeta.y) * 0.02,
-          position.x * sts + position.z * cts
+        float treeSpin = uTime * 0.14 * localM;
+        float ct = cos(treeSpin);
+        float st = sin(treeSpin);
+        vec3 spun = vec3(
+          sculpted.x * ct - sculpted.z * st,
+          sculpted.y + sin(uTime * 2.0 + aMeta.y) * 0.015,
+          sculpted.x * st + sculpted.z * ct
         );
 
-        vec3 blended = mix(galPos, spunTree, localM);
-        float midArch = sin(localM * 3.14159);
-        vec3 pos = vec3(
-          blended.x * cs - blended.z * ss,
-          blended.y + midArch * 0.34 * heightNorm,
-          blended.x * ss + blended.z * cs
-        );
+        float vortexSpin = (1.0 - localM) * (3.2 + hNorm * 2.0);
+        float cv = cos(vortexSpin);
+        float sv = sin(vortexSpin);
+        vec3 blended = mix(galPos, spun, localM);
+        vec3 pos = vec3(blended.x * cv - blended.z * sv, blended.y, blended.x * sv + blended.z * cv);
 
         vec4 mvPosition = modelViewMatrix * vec4(pos, 1.0);
-        float twinkle = 0.42 + 0.58 * sin(uTime * (2.8 + aMeta.z * 4.5) + aMeta.y);
+        float tw = 0.45 + 0.55 * sin(uTime * (2.6 + aMeta.z * 4.2) + aMeta.y);
 
-        // 保留浓郁宝石原色，仅尖端轻染一层冰白星光
-        vColor = mix(color, vec3(0.98, 0.99, 1.0), aTip * 0.24 * localM);
-        vAlpha = twinkle * (0.34 + aTip * 0.26);
+        // 00:04.5/00:06 塔内偏暖金星火闪烁，00:10 展成丰盈雪钻星辉！
+        vec3 spireWarm = mix(color, vec3(1.0, 0.88, 0.48), step(0.68, aMeta.z) * uSpireShape * 0.85);
+        vColor = mix(spireWarm, vec3(1.0), aTip * 0.40 * localM);
+        vAlpha = tw * (0.44 + aTip * 0.32) * smoothstep(0.05, 0.35, localM);
 
-        float sz = aMeta.x * (1.0 + midArch * 0.28) * uPixelRatio * (40.0 / max(-mvPosition.z, 1.0));
-        gl_PointSize = clamp(sz, 1.0, 26.0);
+        float sz = aMeta.x * uPixelRatio * (32.0 / max(-mvPosition.z, 1.0));
+        gl_PointSize = clamp(sz, 1.0, 10.5);
         gl_Position = projectionMatrix * mvPosition;
       }
     `,
@@ -471,11 +511,11 @@ export function createCrystalTree({ glowTex, glintTex }) {
       uniform sampler2D uMap;
       varying vec3 vColor;
       varying float vAlpha;
-
       void main() {
+        if (vAlpha <= 0.005) discard;
         vec4 tex = texture2D(uMap, gl_PointCoord);
         if (tex.a < 0.015) discard;
-        gl_FragColor = vec4(vColor * (0.95 + tex.r * 0.72), tex.a * clamp(vAlpha, 0.0, 1.0));
+        gl_FragColor = vec4(vColor * (0.96 + tex.r * 0.65), tex.a * clamp(vAlpha, 0.0, 1.0));
       }
     `,
     vertexColors: true,
@@ -483,48 +523,51 @@ export function createCrystalTree({ glowTex, glintTex }) {
     blending: THREE.AdditiveBlending,
     depthWrite: false,
   });
-
   const treeParticles = new THREE.Points(pGeo, pMat);
   treeParticles.frustumCulled = false;
+  treeParticles.renderOrder = 5;
   group.add(treeParticles);
 
   // =========================================================================
-  // 4. 1,050 颗高饱和彩钻四芒星芒（暖金、霓虹玫粉、电光青、紫晶、纯钻白！）
+  // 4. 1,050 颗高定珠宝级极细光圈四芒星芒（严格收在树冠内部，绝不散落黑底外缘！）
   // =========================================================================
-  const glintCount = Math.round(1050 * Math.max(scale, 0.8));
+  const glintCount = Math.round(1050 * Math.max(scale, 0.78));
   const gTreePos = new Float32Array(glintCount * 3);
-  const gGalaxy = new Float32Array(glintCount * 4);
   const gMeta = new Float32Array(glintCount * 3);
   const gColors = new Float32Array(glintCount * 3);
 
   for (let i = 0; i < glintCount; i++) {
     const tSpec = pickTier();
-    const isHero = i < Math.round(155 * Math.max(scale, 0.8));
-    const v = isHero ? 0.45 + rand() * 0.55 : 0.20 + rand() * 0.80;
-    const rBase = lerp(tSpec.rTop, tSpec.rBot, Math.pow(v, 1.52));
-    const yBase = lerp(tSpec.yTop, tSpec.yBot, Math.pow(v, 0.90));
+    const isHero = i < Math.round(110 * Math.max(scale, 0.78));
+    const v = isHero ? 0.48 + rand() * 0.46 : 0.18 + rand() * 0.78;
+    const rBase = lerp(tSpec.rTop, tSpec.rBot, Math.pow(v, 1.54));
+    const yBase = lerp(tSpec.yTop, tSpec.yBot, Math.pow(v, 0.88));
     const theta = rand() * Math.PI * 2;
-    const r = rBase * (0.86 + rand() * 0.18);
+    const r = rBase * (0.78 + rand() * 0.20);
 
     gTreePos[i * 3] = Math.cos(theta) * r;
-    gTreePos[i * 3 + 1] = Math.max(0.08, yBase + Math.pow(v, 2.2) * 0.14 + (rand() - 0.5) * 0.12);
+    gTreePos[i * 3 + 1] = Math.max(0.28, yBase + Math.pow(v, 2.3) * 0.14 + (rand() - 0.5) * 0.10);
     gTreePos[i * 3 + 2] = Math.sin(theta) * r;
 
-    const gR = 2.02 + rand() * 5.8;
-    const gA = rand() * Math.PI * 2;
-    gGalaxy[i * 4] = gR;
-    gGalaxy[i * 4 + 1] = gA;
-    gGalaxy[i * 4 + 2] = (rand() - 0.5) * 0.06;
-    gGalaxy[i * 4 + 3] = 0.45 / Math.pow(gR + 0.5, 0.6);
-
-    gMeta[i * 3] = isHero ? 7.2 + rand() * 5.4 : 2.3 + Math.pow(rand(), 1.8) * 4.0;
+    gMeta[i * 3] = isHero ? 5.6 + rand() * 4.4 : 1.8 + Math.pow(rand(), 2.0) * 3.0;
     gMeta[i * 3 + 1] = rand() * Math.PI * 2;
     gMeta[i * 3 + 2] = rand();
+
+    const s = gMeta[i * 3 + 2];
+    let col;
+    if (s < 0.42) col = cPure;
+    else if (s < 0.72) col = cChampagne;
+    else if (s < 0.85) col = cRose;
+    else if (s < 0.94) col = cCyan;
+    else col = cLav;
+
+    gColors[i * 3] = col.r;
+    gColors[i * 3 + 1] = col.g;
+    gColors[i * 3 + 2] = col.b;
   }
 
   const gGeo = new THREE.BufferGeometry();
   gGeo.setAttribute('position', new THREE.BufferAttribute(gTreePos, 3));
-  gGeo.setAttribute('aGalaxy', new THREE.BufferAttribute(gGalaxy, 4));
   gGeo.setAttribute('aMeta', new THREE.BufferAttribute(gMeta, 3));
   gGeo.setAttribute('color', new THREE.BufferAttribute(gColors, 3));
 
@@ -532,45 +575,40 @@ export function createCrystalTree({ glowTex, glintTex }) {
     uniforms: {
       uTime: { value: 0 },
       uMorph: { value: 0 },
+      uSpireShape: { value: 0 },
       uPixelRatio: { value: Math.min(window.devicePixelRatio, 1.5) },
       uMap: { value: glintTex },
     },
     vertexShader: /* glsl */ `
-      attribute vec4 aGalaxy;
       attribute vec3 aMeta;
       uniform float uTime;
       uniform float uMorph;
+      uniform float uSpireShape;
       uniform float uPixelRatio;
 
       varying vec3 vColor;
       varying float vAlpha;
 
       void main() {
-        float gTheta = aGalaxy.y - uTime * aGalaxy.w;
-        vec3 galPos = vec3(cos(gTheta) * aGalaxy.x, aGalaxy.z, sin(gTheta) * aGalaxy.x);
+        float hNorm = clamp(position.y / 6.84, 0.0, 1.0);
+        float localM = smoothstep(hNorm * 0.22, min(hNorm * 0.22 + 0.58, 1.0), uMorph);
+        float pinch = mix(1.0, mix(1.22, 0.36, pow(hNorm, 0.62)), uSpireShape);
+        vec3 sculpted = vec3(position.x * pinch, position.y * mix(1.0, 1.15, uSpireShape), position.z * pinch);
 
-        float heightNorm = clamp(position.y / 6.8, 0.0, 1.0);
-        float localM = smoothstep(heightNorm * 0.24, min(heightNorm * 0.24 + 0.62, 1.0), uMorph);
-
-        float treeSpin = uTime * 0.16 * localM;
+        float treeSpin = uTime * 0.14 * localM;
         float ct = cos(treeSpin);
         float st = sin(treeSpin);
-        vec3 spunTree = vec3(
-          position.x * ct - position.z * st,
-          position.y,
-          position.x * st + position.z * ct
-        );
+        vec3 pos = vec3(sculpted.x * ct - sculpted.z * st, sculpted.y, sculpted.x * st + sculpted.z * ct);
 
-        vec3 pos = mix(galPos, spunTree, localM);
-        float rawSin = 0.5 + 0.5 * sin(uTime * (3.0 + aMeta.z * 4.2) + aMeta.y);
-        float flash = 0.42 + 0.58 * pow(rawSin, 1.9);
+        float rawSin = 0.5 + 0.5 * sin(uTime * (2.8 + aMeta.z * 3.8) + aMeta.y);
+        float flash = 0.38 + 0.62 * pow(rawSin, 2.2);
 
         vec4 mvPosition = modelViewMatrix * vec4(pos, 1.0);
-        vColor = color * (1.16 + flash * 0.58);
-        vAlpha = flash * mix(0.32, 0.98, localM);
+        vColor = mix(color, vec3(1.0, 0.90, 0.58), uSpireShape * 0.72) * (1.1 + flash * 0.52);
+        vAlpha = flash * smoothstep(0.35, 0.92, localM) * mix(1.0, 0.40, uSpireShape);
 
-        float sz = aMeta.x * (0.78 + flash * 0.46) * uPixelRatio * (56.0 / max(-mvPosition.z, 1.0));
-        gl_PointSize = clamp(sz, 2.0, 88.0);
+        float sz = aMeta.x * mix(1.0, 0.42, uSpireShape) * (0.76 + flash * 0.38) * uPixelRatio * (46.0 / max(-mvPosition.z, 1.2));
+        gl_PointSize = clamp(sz, 1.5, 54.0);
         gl_Position = projectionMatrix * mvPosition;
       }
     `,
@@ -578,11 +616,11 @@ export function createCrystalTree({ glowTex, glintTex }) {
       uniform sampler2D uMap;
       varying vec3 vColor;
       varying float vAlpha;
-
       void main() {
+        if (vAlpha <= 0.005) discard;
         vec4 tex = texture2D(uMap, gl_PointCoord);
         if (tex.a < 0.012) discard;
-        vec3 col = mix(vColor, vec3(1.0), pow(tex.r, 5.5) * 0.22);
+        vec3 col = mix(vColor, vec3(1.0), pow(tex.r, 4.0) * 0.48);
         gl_FragColor = vec4(col, tex.a * clamp(vAlpha, 0.0, 1.0));
       }
     `,
@@ -591,69 +629,32 @@ export function createCrystalTree({ glowTex, glintTex }) {
     blending: THREE.AdditiveBlending,
     depthWrite: false,
   });
-
   const jewelGlints = new THREE.Points(gGeo, gMat);
   jewelGlints.frustumCulled = false;
+  jewelGlints.renderOrder = 6;
   group.add(jewelGlints);
 
-  function applyTheme(themeKey) {
-    const th = THEMES[themeKey] || THEMES.opal;
-    const cGold = new THREE.Color('#ffbe0b');
-    const cPink = new THREE.Color('#ff2e93');
-    const cCyan = new THREE.Color('#00d4ff');
-    const cViolet = new THREE.Color('#a855f7');
-    const cWhite = new THREE.Color('#ffffff');
-
-    const pColAttr = pGeo.getAttribute('color');
-    for (let i = 0; i < particleCount; i++) {
-      const s = pMeta[i * 3 + 2];
-      let col;
-      if (s < 0.22) col = cGold;
-      else if (s < 0.44) col = cCyan;
-      else if (s < 0.66) col = cViolet;
-      else if (s < 0.84) col = cPink;
-      else col = cWhite;
-      pColAttr.setXYZ(i, col.r, col.g, col.b);
-    }
-    pColAttr.needsUpdate = true;
-
-    const gColAttr = gGeo.getAttribute('color');
-    for (let i = 0; i < glintCount; i++) {
-      const s = gMeta[i * 3 + 2];
-      let col;
-      if (s < 0.30) col = cGold;
-      else if (s < 0.56) col = cPink;
-      else if (s < 0.78) col = cCyan;
-      else if (s < 0.90) col = cViolet;
-      else col = cWhite;
-      gColAttr.setXYZ(i, col.r, col.g, col.b);
-    }
-    gColAttr.needsUpdate = true;
-  }
-
-  applyTheme(CONFIG.themeKey);
-
   function update(t, morph) {
-    canopyMesh.rotation.y = t * 0.16 * morph;
-    filamentMesh.rotation.y = t * 0.16 * morph;
+    const spireShape = 1.0 - smoothstep(6.15, 7.85, t);
 
-    const eruptBoost =
-      Math.sin(clamp(morph, 0, 1) * Math.PI) * 0.85 +
-      (1.0 - clamp((t - 4.0) / 3.2, 0, 1)) * morph * 0.55;
+    canopyMesh.rotation.y = t * 0.14 * morph;
+    filamentMesh.rotation.y = t * 0.14 * morph;
 
     canopyMat.uniforms.uTime.value = t;
     canopyMat.uniforms.uMorph.value = morph;
-    canopyMat.uniforms.uEruptBoost.value = clamp(eruptBoost, 0, 1.2);
+    canopyMat.uniforms.uSpireShape.value = spireShape;
 
     filamentMat.uniforms.uTime.value = t;
     filamentMat.uniforms.uMorph.value = morph;
-    filamentMat.uniforms.uEruptBoost.value = clamp(eruptBoost, 0, 1.2);
+    filamentMat.uniforms.uSpireShape.value = spireShape;
 
     pMat.uniforms.uTime.value = t;
     pMat.uniforms.uMorph.value = morph;
+    pMat.uniforms.uSpireShape.value = spireShape;
 
     gMat.uniforms.uTime.value = t;
     gMat.uniforms.uMorph.value = morph;
+    gMat.uniforms.uSpireShape.value = spireShape;
   }
 
   function onResize() {
@@ -662,10 +663,5 @@ export function createCrystalTree({ glowTex, glintTex }) {
     gMat.uniforms.uPixelRatio.value = pr;
   }
 
-  return {
-    group,
-    update,
-    applyTheme,
-    onResize,
-  };
+  return { group, update, onResize };
 }
