@@ -211,7 +211,7 @@ export function createSpiralRibbons({ glowTex, glintTex }) {
   group.add(diagonalSlash);
 
   // ===== 7,200 颗沿银金螺旋丝带飞升的密集星尘流 =====
-  const sparkCount = Math.round(7200 * scale);
+  const sparkCount = Math.round(4600 * scale);
   const sparkMeta = new Float32Array(sparkCount * 4);
   const sparkSeed = new Float32Array(sparkCount * 3);
   const dummyPos = new Float32Array(sparkCount * 3);
@@ -326,12 +326,15 @@ export function createSpiralRibbons({ glowTex, glintTex }) {
     const autoProg = smoothstep(2.95, 5.45, t);
     const ribbonProg = clamp(Math.max(morph, autoProg * morph), 0, 1);
 
-    // 00:04 ~ 00:06.6 低仰角斜掠光刃清晰锐利、不遮挡树冠，00:07.5 融入全景金带
-    const slashWindow = smoothstep(3.5, 4.3, t) * (1.0 - smoothstep(6.2, 7.5, t));
+    const slashWindow = smoothstep(3.4, 4.3, t) * (1.0 - smoothstep(6.2, 7.5, t));
     diagonalSlash.visible = slashWindow > 0.005 && morph > 0.45;
     if (diagonalSlash.visible) {
-      slashMat.uniforms.uOpacity.value = slashWindow * 0.44;
-      diagonalSlash.rotation.y = -group.rotation.y;
+      slashMat.uniforms.uOpacity.value = slashWindow * 0.48;
+      // 动态顺势向上流淌攀升（告别僵硬静止光弧，呈现原片流动冲击感！）
+      const riseP = smoothstep(3.5, 7.0, t);
+      diagonalSlash.position.y = lerp(-0.55, 1.35, riseP);
+      diagonalSlash.rotation.z = lerp(-0.08, 0.14, riseP);
+      diagonalSlash.rotation.y = -group.rotation.y + Math.sin(t * 1.4) * 0.12;
     }
 
     for (const mat of [mainRibbon.material, subRibbon.material]) {
@@ -346,7 +349,7 @@ export function createSpiralRibbons({ glowTex, glintTex }) {
   }
 
   function onResize() {
-    sparkMat.uniforms.uPixelRatio.value = Math.min(window.devicePixelRatio, 2);
+    sparkMat.uniforms.uPixelRatio.value = Math.min(window.devicePixelRatio, 1.5);
   }
 
   return {

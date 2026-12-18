@@ -96,18 +96,16 @@ export function createNebulaOrb({ glowTex, glintTex, sunburstTex, mistTex }) {
         float n1 = fbm(sp + vec3(t, -t * 0.4, 0.0));
         float n2 = fbm(sp * 1.6 + vec3(-t * 0.35, t * 0.6, n1 * 1.4));
 
-        // 珍珠星云底色：清透冰蓝 -> 柔和薰衣草粉 -> 暖香槟星光
-        vec3 upperMist = mix(uNebulaC * 0.72, uNebulaB * 0.95, smoothstep(0.25, 0.78, n2));
-        upperMist = mix(upperMist, vec3(0.95, 0.97, 1.0), smoothstep(0.52, 0.88, n1) * 0.55);
+        // 宝石感清透星云穹顶：上半球呈现迷人宝蓝-薰衣草紫-绯粉流云层次，下半球自然过渡至炽热金白核，绝不糊成平面白球！
+        vec3 upperMist = mix(uNebulaC * 0.62, uNebulaB * 0.88, smoothstep(0.24, 0.76, n2));
+        upperMist = mix(upperMist, vec3(0.92, 0.96, 1.0), smoothstep(0.56, 0.90, n1) * 0.42);
 
-        // 底部衔接树顶的炽烈金白恒星核（1:1 复刻原片 00:10 球体下缘耀眼金白光核！）
-        float bottomGlow = smoothstep(0.32, -0.82, vLocalPos.y);
-        vec3 col = mix(upperMist, mix(uNebulaA, vec3(1.0, 0.99, 0.96), 0.72), bottomGlow * 0.88);
+        float bottomGlow = smoothstep(0.10, -0.88, vLocalPos.y);
+        vec3 col = mix(upperMist, mix(uNebulaA, vec3(1.0, 0.98, 0.92), 0.65), bottomGlow * 0.86);
 
-        // 水晶球边缘清新钻白辉边
-        col = mix(col, vec3(1.0, 0.98, 1.0), fresnel * 0.78 + uBoost * 0.35);
+        col = mix(col, vec3(1.0, 0.99, 1.0), fresnel * 0.72 + uBoost * 0.32);
 
-        gl_FragColor = vec4(col * (1.06 + bottomGlow * 0.42 + uBoost * 0.7), uOpacity * 0.94);
+        gl_FragColor = vec4(col * (0.96 + bottomGlow * 0.36 + uBoost * 0.6), uOpacity * 0.95);
       }
     `,
     transparent: true,
@@ -348,7 +346,7 @@ export function createNebulaOrb({ glowTex, glintTex, sunburstTex, mistTex }) {
   }
 
   function onResize() {
-    haloMat.uniforms.uPixelRatio.value = Math.min(window.devicePixelRatio, 2);
+    haloMat.uniforms.uPixelRatio.value = Math.min(window.devicePixelRatio, 1.5);
   }
 
   return {

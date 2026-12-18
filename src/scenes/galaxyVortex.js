@@ -258,10 +258,11 @@ export function createGalaxyVortex({ glowTex, glintTex, beamTex, mistTex }) {
   spireStar.position.set(0, 0.35, 0);
   group.add(spireStar);
 
-  // ===== 4. 32,000 颗常驻银河星尘盘 + 多层对数旋臂星云带（全星尘构成，无硬管线！） =====
-  const discCount = Math.round(32000 * scale);
-  const discOrbit = new Float32Array(discCount * 4); // radius, baseAngle, yOffset, omega
-  const discMeta = new Float32Array(discCount * 3); // size, twinklePhase, colorSeed
+  // ===== 4. 22,000 颗常驻银河星尘盘（00:02 双环聚拢 -> 00:10 丝滑铺展为无缝宽广星海星毯，稳锁 60fps！） =====
+  const discCount = Math.round(22000 * scale);
+  const discOrbit = new Float32Array(discCount * 4); // vortexRadius, baseAngle, yOffset, omega
+  const discFloorR = new Float32Array(discCount); // 00:10 成树后铺展的无缝星毯半径（消除生硬残留圆圈！）
+  const discMeta = new Float32Array(discCount * 3);
   const discColors = new Float32Array(discCount * 3);
   const dummyPos = new Float32Array(discCount * 3);
 
@@ -271,15 +272,12 @@ export function createGalaxyVortex({ glowTex, glintTex, beamTex, mistTex }) {
     let angle;
 
     if (u < 0.14) {
-      // 内环 r = 2.08 密集薰衣草银白星带
       r = 2.08 + (rand() + rand() - 1.0) * 0.18;
       angle = rand() * Math.PI * 2;
     } else if (u < 0.36) {
-      // 外环 r = 3.22 密集暖金钻石星带（复刻 00:02 外圈金星环的极致璀璨感！）
       r = 3.22 + (rand() + rand() - 1.0) * 0.26;
       angle = rand() * Math.PI * 2;
     } else if (u < 0.72) {
-      // 4 条对数螺旋星河主旋臂（用万颗微星取代塑料管线，呈现 00:01 & 00:02 真实的星系旋臂！）
       const arm = i % 4;
       const p = Math.pow(rand(), 1.12);
       r = 1.9 + p * 7.6;
@@ -287,14 +285,15 @@ export function createGalaxyVortex({ glowTex, glintTex, beamTex, mistTex }) {
       const spread = (rand() + rand() + rand() - 1.5) * (0.14 + p * 0.28);
       angle = spiralTheta + spread;
     } else if (u < 0.80) {
-      // 紧贴树底中央的暖金星尘池
       r = 0.15 + Math.pow(rand(), 1.4) * 1.85;
       angle = rand() * Math.PI * 2;
     } else {
-      // 广袤外盘漫天星尘（铺满 00:00 前景星海与 00:10 宽阔树底银盘）
       r = 2.4 + Math.pow(rand(), 1.15) * 7.4;
       angle = rand() * Math.PI * 2;
     }
+
+    // 成树后：内密外广、完全均匀自然的银河彩钻星毯（从 0.2 连续铺展至 8.8，毫无生硬双圆圈痕迹！）
+    discFloorR[i] = 0.18 + Math.pow(rand(), 0.92) * 8.6;
 
     const yOff = (rand() + rand() - 1.0) * (0.025 + r * 0.015);
     const omega = (0.48 / Math.pow(r + 0.55, 0.62)) * (0.85 + rand() * 0.3);
@@ -304,7 +303,7 @@ export function createGalaxyVortex({ glowTex, glintTex, beamTex, mistTex }) {
     discOrbit[i * 4 + 2] = yOff;
     discOrbit[i * 4 + 3] = omega;
 
-    discMeta[i * 3] = 0.38 + Math.pow(rand(), 3.4) * 1.95;
+    discMeta[i * 3] = 0.44 + Math.pow(rand(), 3.2) * 2.15;
     discMeta[i * 3 + 1] = rand() * Math.PI * 2;
     discMeta[i * 3 + 2] = rand();
 
@@ -316,13 +315,14 @@ export function createGalaxyVortex({ glowTex, glintTex, beamTex, mistTex }) {
   const discGeo = new THREE.BufferGeometry();
   discGeo.setAttribute('position', new THREE.BufferAttribute(dummyPos, 3));
   discGeo.setAttribute('aOrbit', new THREE.BufferAttribute(discOrbit, 4));
+  discGeo.setAttribute('aFloorR', new THREE.BufferAttribute(discFloorR, 1));
   discGeo.setAttribute('aMeta', new THREE.BufferAttribute(discMeta, 3));
   discGeo.setAttribute('color', new THREE.BufferAttribute(discColors, 3));
 
   const discMat = new THREE.ShaderMaterial({
     uniforms: {
       uTime: { value: 0 },
-      uPixelRatio: { value: Math.min(window.devicePixelRatio, 2) },
+      uPixelRatio: { value: Math.min(window.devicePixelRatio, 1.5) },
       uMorph: { value: 0 },
       uEyeDim: { value: 0 },
       uShockRadius: { value: -5.0 },
@@ -333,6 +333,7 @@ export function createGalaxyVortex({ glowTex, glintTex, beamTex, mistTex }) {
     },
     vertexShader: /* glsl */ `
       attribute vec4 aOrbit;
+      attribute float aFloorR;
       attribute vec3 aMeta;
 
       uniform float uTime;
@@ -348,13 +349,11 @@ export function createGalaxyVortex({ glowTex, glintTex, beamTex, mistTex }) {
       varying float vIsBig;
 
       void main() {
-        float r = aOrbit.x;
-        // 成树后底部银河星盘精致汇聚为 88% 屏宽的华美流光星盘底座
-        float settledR = mix(r, r * 0.78, uMorph * smoothstep(3.2, 9.8, r));
-        float angle = aOrbit.y - uTime * aOrbit.w * mix(1.22, 0.52, uMorph);
+        // 00:02 为同心星环半径，00:10 丝滑铺展为无缝宽广星海星毯！
+        float settledR = mix(aOrbit.x, aFloorR, smoothstep(0.15, 0.92, uMorph));
+        float angle = aOrbit.y - uTime * aOrbit.w * mix(1.22, 0.56, uMorph);
 
-        // 00:02 俯瞰时让内环以内的 r < 1.8 粒子柔和退暗，凸显干净深邃的漩涡之眼
-        float eyeMask = mix(1.0, smoothstep(0.6, 1.88, r), uEyeDim);
+        float eyeMask = mix(1.0, smoothstep(0.6, 1.88, aOrbit.x), uEyeDim);
 
         float shockDist = abs(settledR - uShockRadius);
         float shockWave = exp(-shockDist * shockDist * 2.2) * uShockStrength;
@@ -366,14 +365,16 @@ export function createGalaxyVortex({ glowTex, glintTex, beamTex, mistTex }) {
         );
 
         vec4 mvPosition = modelViewMatrix * vec4(pos, 1.0);
-        float twinkle = 0.52 + 0.48 * sin(uTime * (1.8 + aMeta.z * 3.4) + aMeta.y);
+        float twinkle = 0.50 + 0.50 * sin(uTime * (2.0 + aMeta.z * 3.6) + aMeta.y);
 
-        vColor = mix(color, uShockColor * 1.45, shockWave * 0.85);
-        float radialFade = 1.0 - smoothstep(6.0, 9.8, settledR) * 0.58;
-        vAlpha = twinkle * radialFade * eyeMask * (mix(0.56, 0.74, uMorph) + shockWave * 0.48);
+        // 成树后中心星毯呈现温暖流金星辉，外围渐变为璀璨宝蓝、紫罗兰与粉钻星海
+        vec3 baseTint = mix(color, vec3(1.0, 0.86, 0.45), uMorph * (1.0 - smoothstep(0.4, 3.2, settledR)) * 0.72);
+        vColor = mix(baseTint, uShockColor * 1.45, shockWave * 0.85);
+        float radialFade = 1.0 - smoothstep(5.8, 9.4, settledR) * 0.55;
+        vAlpha = twinkle * radialFade * eyeMask * (mix(0.60, 0.82, uMorph) + shockWave * 0.48);
         vIsBig = step(1.55, aMeta.x);
 
-        float pSize = aMeta.x * (1.0 + shockWave * 0.6) * uPixelRatio * (40.0 / max(-mvPosition.z, 1.0));
+        float pSize = aMeta.x * (1.0 + shockWave * 0.6) * uPixelRatio * (42.0 / max(-mvPosition.z, 1.0));
         gl_PointSize = clamp(pSize, 1.0, 34.0);
         gl_Position = projectionMatrix * mvPosition;
       }
@@ -699,7 +700,7 @@ export function createGalaxyVortex({ glowTex, glintTex, beamTex, mistTex }) {
   }
 
   function onResize(width, height) {
-    discMat.uniforms.uPixelRatio.value = Math.min(window.devicePixelRatio, 2);
+    discMat.uniforms.uPixelRatio.value = Math.min(window.devicePixelRatio, 1.5);
     wdMat.uniforms.uAspect.value = width / Math.max(height, 1);
   }
 
