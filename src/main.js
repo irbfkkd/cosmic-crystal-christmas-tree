@@ -306,6 +306,8 @@ function renderWishTypography() {
 }
 renderWishTypography();
 
+let startMs = performance.now();
+let prevMs = startMs;
 let upgradeUiUnlocked = CONFIG.fixedTime !== null && CONFIG.fixedTime >= 10.2 && !CONFIG.cleanMode;
 
 function syncIntroClass(t) {
@@ -387,7 +389,7 @@ window.addEventListener('keydown', (e) => {
       upgradeUiUnlocked = true;
       syncIntroClass(12.0);
     } else {
-      setCleanMode(!CONFIG.cleanMode);
+      setCleanMode(!CONFIG.cleanMode, true);
     }
   }
 });
@@ -401,9 +403,6 @@ wishToggleBtn?.addEventListener('click', () => {
   CONFIG.showWishCard = !CONFIG.showWishCard;
   syncButtonsUI();
 });
-
-let startMs = performance.now();
-let prevMs = startMs;
 
 function restartCinematic() {
   CONFIG.fixedTime = null;
