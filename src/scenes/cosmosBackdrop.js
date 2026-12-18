@@ -20,6 +20,7 @@ export function createCosmosBackdrop({ starTex, glintTex, nebulaTex }) {
   group.add(milkyWayGroup);
 
   // 分层斑驳星云尘埃（深浅交错的真实天文星尘云脊，绝非一块单调平滑蓝斑！）
+  const cloudSprites = [];
   const cloudCount = 86;
   for (let i = 0; i < cloudCount; i++) {
     const u = (i / (cloudCount - 1) - 0.5) * 2.5;
@@ -31,11 +32,12 @@ export function createCosmosBackdrop({ starTex, glintTex, nebulaTex }) {
     else if (pick < 0.88) col.set('#7fa2dc'); // 冰银星尘脊
     else col.set('#c4a47e'); // 极淡银河暖尘核
 
+    const baseOp = (isDustSpine ? 0.24 : 0.12) * (0.55 + rand() * 0.65) * (1.0 - Math.abs(u) * 0.18);
     const mat = new THREE.SpriteMaterial({
       map: nebulaTex,
       color: col,
       transparent: true,
-      opacity: (isDustSpine ? 0.24 : 0.12) * (0.55 + rand() * 0.65) * (1.0 - Math.abs(u) * 0.18),
+      opacity: baseOp,
       blending: THREE.AdditiveBlending,
       depthWrite: false,
     });
@@ -48,6 +50,7 @@ export function createCosmosBackdrop({ starTex, glintTex, nebulaTex }) {
     const s = (isDustSpine ? 5.2 : 9.8) + rand() * 7.8;
     sp.scale.set(s * (1.45 + rand() * 0.5), s * (0.62 + rand() * 0.35), 1);
     milkyWayGroup.add(sp);
+    cloudSprites.push({ mat, baseOp });
   }
 
   // 15,000 颗极细写实银河微星（带真实星团聚簇感，复刻原片 00:10 繁密银河星海！）
@@ -90,6 +93,7 @@ export function createCosmosBackdrop({ starTex, glintTex, nebulaTex }) {
   const mwMat = new THREE.ShaderMaterial({
     uniforms: {
       uTime: { value: 0 },
+      uVis: { value: 0 },
       uPixelRatio: { value: Math.min(window.devicePixelRatio, 1.5) },
       uMap: { value: starTex },
     },
@@ -109,12 +113,14 @@ export function createCosmosBackdrop({ starTex, glintTex, nebulaTex }) {
     `,
     fragmentShader: /* glsl */ `
       uniform sampler2D uMap;
+      uniform float uVis;
       varying vec3 vColor;
       varying float vAlpha;
       void main() {
+        if (uVis <= 0.003) discard;
         vec4 tex = texture2D(uMap, gl_PointCoord);
         if (tex.a < 0.015) discard;
-        gl_FragColor = vec4(vColor * (0.9 + tex.r * 0.7), tex.a * vAlpha * 0.94);
+        gl_FragColor = vec4(vColor * (0.9 + tex.r * 0.7), tex.a * vAlpha * 0.94 * uVis);
       }
     `,
     vertexColors: true,
@@ -165,6 +171,7 @@ export function createCosmosBackdrop({ starTex, glintTex, nebulaTex }) {
     uniforms: {
       uTime: { value: 0 },
       uWarp: { value: 0 },
+      uVis: { value: 0 },
       uAspect: { value: window.innerWidth / Math.max(window.innerHeight, 1) },
       uMap: { value: starTex },
     },
@@ -207,14 +214,15 @@ export function createCosmosBackdrop({ starTex, glintTex, nebulaTex }) {
     `,
     fragmentShader: /* glsl */ `
       uniform sampler2D uMap;
+      uniform float uVis;
       varying vec2 vUv;
       varying vec3 vColor;
       varying float vAlpha;
       void main() {
-        if (vAlpha <= 0.004) discard;
+        if (vAlpha <= 0.004 || uVis <= 0.003) discard;
         vec4 tex = texture2D(uMap, vUv);
         if (tex.a < 0.015) discard;
-        gl_FragColor = vec4(vColor * (0.95 + tex.r * 0.7), tex.a * vAlpha);
+        gl_FragColor = vec4(vColor * (0.95 + tex.r * 0.7), tex.a * vAlpha * uVis);
       }
     `,
     transparent: true,
@@ -266,6 +274,7 @@ export function createCosmosBackdrop({ starTex, glintTex, nebulaTex }) {
   const hMat = new THREE.ShaderMaterial({
     uniforms: {
       uTime: { value: 0 },
+      uVis: { value: 0 },
       uPixelRatio: { value: Math.min(window.devicePixelRatio, 1.5) },
       uMap: { value: glintTex },
     },
@@ -286,12 +295,14 @@ export function createCosmosBackdrop({ starTex, glintTex, nebulaTex }) {
     `,
     fragmentShader: /* glsl */ `
       uniform sampler2D uMap;
+      uniform float uVis;
       varying vec3 vColor;
       varying float vAlpha;
       void main() {
+        if (uVis <= 0.003) discard;
         vec4 tex = texture2D(uMap, gl_PointCoord);
         if (tex.a < 0.015) discard;
-        gl_FragColor = vec4(vColor * 1.15, tex.a * vAlpha);
+        gl_FragColor = vec4(vColor * 1.15, tex.a * vAlpha * uVis);
       }
     `,
     vertexColors: true,
@@ -301,11 +312,21 @@ export function createCosmosBackdrop({ starTex, glintTex, nebulaTex }) {
   });
   group.add(new THREE.Points(hGeo, hMat));
 
-  function update(t, warpAmount) {
+  function update(t, warpAmount, cosmosVis = 1.0) {
+    // 00:00 ~ 00:02.5 宇宙大爆炸前严格纯黑虚空，大爆炸瞬间绽放深空银河与漫天星海！
+    group.visible = cosmosVis > 0.003;
+    if (!group.visible) return;
+
     mwMat.uniforms.uTime.value = t;
+    mwMat.uniforms.uVis.value = cosmosVis;
     warpMat.uniforms.uTime.value = t;
     warpMat.uniforms.uWarp.value = warpAmount;
+    warpMat.uniforms.uVis.value = cosmosVis;
     hMat.uniforms.uTime.value = t;
+    hMat.uniforms.uVis.value = cosmosVis;
+    for (let i = 0; i < cloudSprites.length; i++) {
+      cloudSprites[i].mat.opacity = cloudSprites[i].baseOp * cosmosVis;
+    }
   }
 
   function onResize(width, height) {

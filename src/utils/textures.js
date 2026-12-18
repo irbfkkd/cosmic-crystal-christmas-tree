@@ -149,23 +149,37 @@ export function createSunburstTexture(size = 512) {
   ctx.fillRect(0, 0, size, size);
 
   ctx.globalCompositeOperation = 'lighter';
-  const rayCount = 60;
+  const rayCount = 72;
   for (let i = 0; i < rayCount; i++) {
     const angle = (i / rayCount) * Math.PI * 2;
-    const isCardinal = i % 10 === 0;
+    const isCardinal = i % 12 === 0;
     const isMajor = i % 3 === 0;
-    const len = half * (isCardinal ? 0.94 : isMajor ? 0.76 : 0.42 + ((i * 7) % 6) * 0.05);
-    const halfW = size * (isCardinal ? 0.0075 : isMajor ? 0.005 : 0.0032);
-    const alpha = isCardinal ? 0.48 : isMajor ? 0.28 : 0.14;
+    const len = half * (isCardinal ? 0.96 : isMajor ? 0.80 : 0.44 + ((i * 7) % 6) * 0.055);
+    const halfW = size * (isCardinal ? 0.015 : isMajor ? 0.010 : 0.006);
+    const alpha = isCardinal ? 0.42 : isMajor ? 0.26 : 0.13;
 
     ctx.save();
     ctx.translate(half, half);
     ctx.rotate(angle);
 
+    // 外柔光射线（近景特写下绝无生硬像素锐边！）
+    const gSoft = ctx.createLinearGradient(0, 0, len, 0);
+    gSoft.addColorStop(0.0, `rgba(255, 248, 228, ${alpha * 0.45})`);
+    gSoft.addColorStop(0.35, `rgba(255, 240, 205, ${alpha * 0.22})`);
+    gSoft.addColorStop(0.85, 'rgba(255, 240, 210, 0.0)');
+    gSoft.addColorStop(1.0, 'rgba(255, 255, 255, 0.0)');
+    ctx.fillStyle = gSoft;
+    ctx.beginPath();
+    ctx.moveTo(0, -halfW * 2.1);
+    ctx.lineTo(len, 0);
+    ctx.lineTo(0, halfW * 2.1);
+    ctx.closePath();
+    ctx.fill();
+
     const g = ctx.createLinearGradient(0, 0, len, 0);
     g.addColorStop(0.0, `rgba(255, 255, 255, ${alpha})`);
     g.addColorStop(0.25, `rgba(255, 250, 236, ${alpha * 0.52})`);
-    g.addColorStop(0.65, `rgba(255, 240, 210, ${alpha * 0.10})`);
+    g.addColorStop(0.65, `rgba(255, 240, 210, ${alpha * 0.12})`);
     g.addColorStop(0.95, 'rgba(255, 255, 255, 0.0)');
     g.addColorStop(1.0, 'rgba(255, 255, 255, 0.0)');
 

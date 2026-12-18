@@ -635,7 +635,13 @@ export function createCrystalTree({ starTex, glintTex }) {
   group.add(jewelGlints);
 
   function update(t, morph) {
-    const spireShape = 1.0 - smoothstep(6.15, 7.85, t);
+    group.visible = morph > 0.002;
+    if (!group.visible) return;
+
+    // 1:1 对齐真实 32 帧时间轴：
+    // 00:06.8 ~ 00:10.15 为凹面双曲埃菲尔玻璃尖塔 (step_77_shot_6~11, step_83_shot_1)
+    // 00:10.15 ~ 00:12.35 无缝舒展成完整七层尖翼银钻圣诞树，迎接 00:12.6~00:15.0 全景拉远揭示！
+    const spireShape = 1.0 - smoothstep(10.15, 12.35, t);
 
     canopyMesh.rotation.y = t * 0.14 * morph;
     filamentMesh.rotation.y = t * 0.14 * morph;

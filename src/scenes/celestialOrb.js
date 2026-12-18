@@ -367,40 +367,56 @@ export function createCelestialOrb({ starTex, sunburstTex }) {
   group.add(baseFlare);
 
   function update(t, morph) {
-    const vis = smoothstep(6.15, 6.95, t) * smoothstep(0.72, 0.98, morph);
-    group.visible = vis > 0.004;
+    // 1:1 复刻原片三段式天球封神高潮 (step_83_shot_2 ~ shot_10)：
+    // 1. 10.10s ~ 10.75s (shot_2): 5,600 颗星海蕾丝光环率先在树尖四周凝结成型！
+    // 2. 10.60s ~ 11.80s (shot_3~4): 透明深空星云玻璃球于光环中央凝实并微胀至全屏视觉高潮！
+    // 3. 11.75s ~ 12.60s (shot_5~6): 树尖交汇处骤然迸发满屏 360° 炽烈金白太阳神光，随即无缝拉远揭示全景神树！
+    const haloVis = smoothstep(10.05, 10.55, t) * smoothstep(0.75, 0.98, morph);
+    group.visible = haloVis > 0.004;
     if (!group.visible) return;
 
-    const wideMode = smoothstep(8.1, 9.2, t) * (1.0 - smoothstep(10.4, 11.1, t));
-    const pop = lerp(0.58, 1.0, vis);
+    const orbBodyVis = smoothstep(10.52, 11.08, t);
+    const burstSurge = smoothstep(11.68, 12.08, t) * (1.0 - smoothstep(12.22, 13.05, t));
+    const wideMode = smoothstep(12.20, 13.45, t);
+    const swell = 1.0 + smoothstep(10.90, 11.55, t) * (1.0 - smoothstep(11.95, 12.75, t)) * 0.14;
+    const pop = lerp(0.68, 1.0, orbBodyVis) * swell;
 
+    innerOrb.visible = orbBodyVis > 0.004;
+    crystalShell.visible = orbBodyVis > 0.004;
     innerOrb.scale.setScalar(pop);
     crystalShell.scale.setScalar(pop);
-    haloCloud.scale.setScalar(pop);
-    haloFogRing.scale.setScalar(pop);
+
+    const haloPop = lerp(0.85, 1.04, smoothstep(10.05, 11.35, t)) * swell;
+    haloCloud.scale.setScalar(haloPop);
+    haloFogRing.scale.setScalar(haloPop);
 
     innerMat.uniforms.uTime.value = t;
-    innerMat.uniforms.uOpacity.value = vis;
-    innerMat.uniforms.uWideMode.value = wideMode;
-    shellMat.uniforms.uOpacity.value = vis;
+    innerMat.uniforms.uOpacity.value = orbBodyVis;
+    innerMat.uniforms.uWideMode.value = Math.max(wideMode, burstSurge * 0.38);
+    shellMat.uniforms.uOpacity.value = orbBodyVis;
 
+    // 12.09s 神光爆发后蕾丝光环柔和淡退，突出 360° 放射太阳神光！
+    const haloFade = 1.0 - wideMode * 0.42 - burstSurge * 0.35;
     haloMat.uniforms.uTime.value = t;
-    haloMat.uniforms.uOpacity.value = vis * lerp(0.98, 0.58, wideMode);
+    haloMat.uniforms.uOpacity.value = haloVis * clamp(haloFade, 0.35, 1.0);
     haloRingMat.uniforms.uTime.value = t;
-    haloRingMat.uniforms.uOpacity.value = vis * lerp(1.0, 0.25, wideMode);
+    haloRingMat.uniforms.uOpacity.value = haloVis * lerp(1.0, 0.22, Math.max(wideMode, burstSurge));
 
-    // 00:10 全景绽放修长丝滑 360° 金白太阳神光，近景特写时柔和隐藏以呈现深黑星空下的透明天球与光冕！
-    const rayScale = lerp(1.8, 5.4, wideMode) * pop;
+    // 12.09s (step_83_shot_5) 满屏爆发丝滑 360° 太阳神光且完整保留球内深空蓝紫桃白星云层次！
+    const rayActive = Math.max(burstSurge, wideMode);
+    const rayScale = lerp(2.2, 5.4, wideMode) + burstSurge * 2.1;
+    sunburstA.visible = rayActive > 0.01;
+    sunburstB.visible = rayActive > 0.01;
     sunburstA.scale.set(rayScale, rayScale, 1);
-    raysMatA.rotation = t * 0.03;
-    raysMatA.opacity = vis * lerp(0.06, 0.96, wideMode);
+    raysMatA.rotation = t * 0.035;
+    raysMatA.opacity = clamp(burstSurge * 0.92 + wideMode * 0.96, 0.0, 0.98);
 
-    sunburstB.scale.set(rayScale * 0.78, rayScale * 0.78, 1);
-    raysMatB.rotation = -t * 0.05 + 0.35;
-    raysMatB.opacity = vis * lerp(0.04, 0.68, wideMode);
+    sunburstB.scale.set(rayScale * 0.82, rayScale * 0.82, 1);
+    raysMatB.rotation = -t * 0.055 + 0.35;
+    raysMatB.opacity = clamp(burstSurge * 0.72 + wideMode * 0.68, 0.0, 0.90);
 
-    baseFlare.scale.setScalar(lerp(0.55, 1.25, wideMode) * pop);
-    baseFlareMat.opacity = vis * lerp(0.22, 0.92, wideMode);
+    baseFlare.scale.setScalar(lerp(0.45, 1.25, wideMode) + burstSurge * 0.65);
+    baseFlareMat.opacity = clamp(orbBodyVis * 0.22 + burstSurge * 0.76 + wideMode * 0.90, 0.0, 0.96);
   }
 
   function onResize() {

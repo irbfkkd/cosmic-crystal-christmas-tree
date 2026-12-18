@@ -556,6 +556,19 @@ export function createGalacticVortex({ starTex, glintTex, streakTex }) {
   spireFlare.position.set(0, 0.24, 0);
   group.add(spireFlare);
 
+  // 00:06.93 (step_77_shot_6) 尖塔从发光双环中心拔地拉起时底部的锐利冰蓝水平光刃！
+  const pullLensFlareMat = new THREE.SpriteMaterial({
+    map: streakTex,
+    color: new THREE.Color('#c7d2fe'),
+    transparent: true,
+    opacity: 0,
+    blending: THREE.AdditiveBlending,
+    depthWrite: false,
+  });
+  const pullLensFlare = new THREE.Sprite(pullLensFlareMat);
+  pullLensFlare.position.set(0, 0.16, 0.1);
+  group.add(pullLensFlare);
+
   // ===== 6. 34,000 颗发丝级极细星尘银盘 / 树底丝绒星毯（如丝绸星粉般致密，绝无粗大圆点！） =====
   const discCount = Math.round(34000 * scale);
   const discOrbit = new Float32Array(discCount * 4);
@@ -623,6 +636,7 @@ export function createGalacticVortex({ starTex, glintTex, streakTex }) {
       uPixelRatio: { value: Math.min(window.devicePixelRatio, 1.5) },
       uMorph: { value: 0 },
       uEyeDim: { value: 0 },
+      uGlobalVis: { value: 0 },
       uMap: { value: starTex },
     },
     vertexShader: /* glsl */ `
@@ -660,13 +674,14 @@ export function createGalacticVortex({ starTex, glintTex, streakTex }) {
     `,
     fragmentShader: /* glsl */ `
       uniform sampler2D uMap;
+      uniform float uGlobalVis;
       varying vec3 vColor;
       varying float vAlpha;
       void main() {
-        if (vAlpha < 0.005) discard;
+        if (vAlpha < 0.005 || uGlobalVis <= 0.003) discard;
         vec4 tex = texture2D(uMap, gl_PointCoord);
         if (tex.a < 0.015) discard;
-        gl_FragColor = vec4(vColor * (0.92 + tex.r * 0.68), tex.a * vAlpha);
+        gl_FragColor = vec4(vColor * (0.92 + tex.r * 0.68), tex.a * vAlpha * uGlobalVis);
       }
     `,
     vertexColors: true,
@@ -784,103 +799,125 @@ export function createGalacticVortex({ starTex, glintTex, streakTex }) {
   group.add(warpDiscMesh);
 
   function update(t, morph, cameraRoll = 0) {
-    const overheadWindow = smoothstep(1.55, 2.05, t) * (1.0 - smoothstep(2.95, 3.55, t));
-    const horizon0 = 1.0 - smoothstep(0.25, 0.95, t);
-    const tilt1 = smoothstep(0.45, 1.05, t) * (1.0 - smoothstep(1.65, 2.15, t));
-    const horizon4 = smoothstep(3.30, 3.75, t) * (1.0 - smoothstep(4.02, 4.48, t));
+    // 00:00.0 ~ 00:02.60 为纯黑奇点与电弧大爆炸期，星系盘严格隐身，于 00:02.68 大爆炸瞬间绽放！
+    const galReveal = smoothstep(2.65, 3.15, t);
+    group.visible = galReveal > 0.003;
+    if (!group.visible) return;
+
+    // 1:1 严格对齐全部 32 帧真实时间窗：
+    // - 00:02.7 ~ 00:04.8: 大爆炸赤道银盘 -> 双层冲击波地平线 -> 银盘低空掠射 (step_75_shot_9~11, step_77_shot_1)
+    // - 00:04.8 ~ 00:05.9: 星弧抬升 -> 倾斜 26° 螺旋星河与斜贯赤道光幕 (step_77_shot_2~3)
+    // - 00:05.8 ~ 00:07.85: 俯瞰双同心环与中心尖塔 (6.46s) -> 镜头下降同时尖塔从内环中央持续向上拔起成水晶漏斗 (6.93s~7.56s)!
+    // - 00:12.4 ~ 00:15.0: 全景 34,000 颗发丝级星尘底毯 + 树底中心暖金核心池 (step_83_shot_6~10)
+    const horizonWin = smoothstep(2.68, 3.10, t) * (1.0 - smoothstep(4.55, 5.15, t));
+    const tiltWin = smoothstep(4.60, 5.18, t) * (1.0 - smoothstep(5.78, 6.25, t));
+    const overheadWindow = smoothstep(5.65, 6.18, t) * (1.0 - smoothstep(7.35, 8.05, t));
+    const eyeDarkWin = smoothstep(5.75, 6.25, t) * (1.0 - smoothstep(6.75, 7.25, t));
+    const pullUpWin = smoothstep(6.55, 7.10, t) * (1.0 - smoothstep(7.45, 8.10, t));
     const pulse = 0.94 + 0.06 * Math.sin(t * 4.0);
 
     // 1. 中心太阳耀斑 & 赤道光幕 & 宝蓝地平线雾
-    const coreDip = 1.0 - overheadWindow * 0.96;
-    const coreS = lerp(1.95, 1.55, morph) * pulse * lerp(0.10, 1.0, coreDip);
+    const coreDip = 1.0 - eyeDarkWin * 0.94;
+    const coreS = lerp(2.15, 1.55, morph) * pulse * lerp(0.10, 1.0, coreDip);
     coreStar.scale.set(coreS, coreS, 1);
-    coreStarMat.opacity = lerp(0.95, 0.72, morph) * coreDip;
+    coreStarMat.opacity = lerp(0.95, 0.72, morph) * coreDip * galReveal;
 
     const haloS = lerp(4.8, 3.6, morph) * pulse * lerp(0.10, 1.0, coreDip);
     coreGoldHalo.scale.set(haloS, haloS * 0.45, 1);
-    coreGoldHaloMat.opacity = lerp(0.68, 0.48, morph) * coreDip;
+    coreGoldHaloMat.opacity = lerp(0.68, 0.48, morph) * coreDip * galReveal;
 
-    basePoolMat.uniforms.uOpacity.value = morph * 0.74;
+    basePoolMat.uniforms.uOpacity.value = morph * 0.76 * galReveal;
 
-    const beamVis = (1.0 - overheadWindow * 0.98) * (1.0 - smoothstep(4.05, 4.65, t));
-    equatorialBeam.scale.set(lerp(18.5, 15.0, horizon4), lerp(1.15, 0.85, horizon0), 1);
+    const beamVis = (horizonWin + tiltWin * 0.95) * (1.0 - overheadWindow * 0.98) * galReveal;
+    equatorialBeam.visible = beamVis > 0.005;
+    equatorialBeam.scale.set(18.5, lerp(1.15, 0.85, horizonWin), 1);
     beamMat.rotation = -cameraRoll;
-    beamMat.opacity = clamp(beamVis * 0.92, 0.0, 0.94);
+    beamMat.opacity = clamp(beamVis * 0.94, 0.0, 0.96);
 
-    const hGlowVis = Math.max(horizon0, horizon4 * 0.85);
+    const hGlowVis = horizonWin * galReveal;
     horizonGlow.visible = hGlowVis > 0.01;
     horizonGlow.scale.set(16.0, 2.8, 1);
     horizonGlowMat.rotation = -cameraRoll;
-    horizonGlowMat.opacity = hGlowVis * 0.34;
+    horizonGlowMat.opacity = hGlowVis * 0.36;
 
-    // 2. 域扭曲 FBM 暗烟丝雾螺旋星云圆盘（00:01 与 00:02 优雅旋转，00:04 后淡出避免干扰低空地平线）
-    const nebulaVis = smoothstep(0.55, 1.05, t) * (1.0 - smoothstep(3.15, 3.72, t));
+    // 2. 域扭曲 FBM 暗烟丝雾螺旋星云圆盘（00:04.7 ~ 00:07.8 倾转与俯瞰阶段）
+    const nebulaVis = smoothstep(4.65, 5.20, t) * (1.0 - smoothstep(7.25, 8.05, t));
     spiralNebulaDisk.visible = nebulaVis > 0.005;
     if (spiralNebulaDisk.visible) {
       spiralDiskMat.uniforms.uTime.value = t;
       spiralDiskMat.uniforms.uOpacity.value = nebulaVis;
-      spiralDiskMat.uniforms.uEyeHole.value = overheadWindow;
+      spiralDiskMat.uniforms.uEyeHole.value = eyeDarkWin;
     }
 
-    // 00:01 镶星纤细螺旋星轨（还原 step_35_shot_2 星光熠熠的纤细大弧轨！）
-    spiralArmBeads.visible = tilt1 > 0.005;
+    // 00:04.8 ~ 00:05.9 镶星纤细螺旋星轨（step_77_shot_2 & shot_3）
+    spiralArmBeads.visible = tiltWin > 0.005;
     if (spiralArmBeads.visible) {
       spiralArmBeads.rotation.y = -t * 0.22;
       abMat.uniforms.uTime.value = t;
-      abMat.uniforms.uOpacity.value = tilt1 * 0.95;
+      abMat.uniforms.uOpacity.value = tiltWin * 0.95;
     }
 
-    // 3. 00:02 锐利双同心环 + 4,600 颗金钻星珠 + 纵向极轨细丝
+    // 3. 00:05.8 ~ 00:07.85 锐利双同心环 + 4,600 颗金钻星珠（俯瞰 6.46s 并无缝衔接 6.93s/7.56s 发光底座拉起！）
     innerRing.visible = overheadWindow > 0.005;
     outerRing.visible = overheadWindow > 0.005;
-    polarArc.visible = overheadWindow > 0.005;
+    polarArc.visible = eyeDarkWin > 0.005;
     ringBeads.visible = overheadWindow > 0.005;
     if (overheadWindow > 0.005) {
       innerRing.material.uniforms.uTime.value = t;
-      innerRing.material.uniforms.uOpacity.value = overheadWindow * 0.92;
+      innerRing.material.uniforms.uOpacity.value = overheadWindow * 0.94;
       outerRing.material.uniforms.uTime.value = t;
-      outerRing.material.uniforms.uOpacity.value = overheadWindow * 0.84;
+      outerRing.material.uniforms.uOpacity.value = overheadWindow * 0.88;
       polarArc.material.uniforms.uTime.value = t;
-      polarArc.material.uniforms.uOpacity.value = overheadWindow * 0.58;
+      polarArc.material.uniforms.uOpacity.value = eyeDarkWin * 0.58;
       ringBeads.rotation.y = -t * 0.18;
       rbMat.uniforms.uTime.value = t;
       rbMat.uniforms.uOpacity.value = overheadWindow * 0.96;
     }
 
-    // 00:00 地平线上方悬浮纤细冰白环（彻底告别横切前景底部的粗白带！）
-    horizonUpperRing.visible = horizon0 > 0.005;
+    // 00:03.4 ~ 00:04.8 地平线上方悬浮纤细冰白椭圆环（step_75_shot_11 & step_77_shot_1）
+    horizonUpperRing.visible = horizonWin > 0.005;
     if (horizonUpperRing.visible) {
       horizonUpperRing.material.uniforms.uTime.value = t;
-      horizonUpperRing.material.uniforms.uOpacity.value = horizon0 * 0.42;
+      horizonUpperRing.material.uniforms.uOpacity.value = horizonWin * 0.44;
     }
 
-    // 00:04.0 左上夜空流星高轨弧
-    highSkyArc.visible = horizon4 > 0.005;
+    // 00:04.7 ~ 00:05.4 镜头初抬时划过左上夜空的高轨弧（step_77_shot_2）
+    const arcWin = smoothstep(4.55, 4.95, t) * (1.0 - smoothstep(5.25, 5.65, t));
+    highSkyArc.visible = arcWin > 0.005;
     if (highSkyArc.visible) {
       highSkyArc.material.uniforms.uTime.value = t;
-      highSkyArc.material.uniforms.uOpacity.value = horizon4 * 0.72;
+      highSkyArc.material.uniforms.uOpacity.value = arcWin * 0.78;
     }
 
-    // 4. 00:02 漩涡之眼中心初醒冰晶尖塔
-    emergingSpire.visible = overheadWindow > 0.005;
-    spireFlare.visible = overheadWindow > 0.005;
-    if (overheadWindow > 0.005) {
+    // 4. 00:06.1 ~ 00:07.65 漩涡之眼中心冰晶尖塔（6.46s 初醒 -> 6.93s 拔高 -> 7.56s 无缝溶入拉丝水晶漏斗！）
+    const spireVis = smoothstep(5.95, 6.38, t) * (1.0 - smoothstep(7.05, 7.62, t));
+    emergingSpire.visible = spireVis > 0.005;
+    spireFlare.visible = spireVis > 0.005;
+    pullLensFlare.visible = pullUpWin > 0.005;
+    if (spireVis > 0.005) {
       spireMat.uniforms.uTime.value = t;
-      spireMat.uniforms.uOpacity.value = overheadWindow;
-      const grow = lerp(0.55, 1.05, smoothstep(1.8, 2.5, t));
-      emergingSpire.scale.set(grow, grow, grow);
+      spireMat.uniforms.uOpacity.value = spireVis;
+      const pullP = smoothstep(6.55, 7.65, t);
+      const sx = lerp(0.85, 3.6, pullP);
+      const sy = lerp(0.95, 3.1, pullP);
+      emergingSpire.scale.set(sx, sy, sx);
       emergingSpire.rotation.y = t * 0.65;
-      spireFlare.scale.setScalar(1.38 * grow);
-      spireFlareMat.opacity = overheadWindow * 0.90;
+      spireFlare.scale.setScalar(lerp(1.35, 2.2, pullP));
+      spireFlareMat.opacity = spireVis * 0.92;
+    }
+    if (pullLensFlare.visible) {
+      pullLensFlare.scale.set(lerp(5.5, 9.5, pullUpWin), 0.45, 1);
+      pullLensFlareMat.opacity = pullUpWin * 0.88;
     }
 
-    // 5. 34,000 颗极细星尘底盘 + 00:00 & 00:04.0 前景冲刺虚化星海
+    // 5. 34,000 颗极细星尘底盘 + 00:02.9 ~ 00:04.8 前景动感虚化星海
     discMat.uniforms.uTime.value = t;
     discMat.uniforms.uMorph.value = morph;
-    discMat.uniforms.uEyeDim.value = overheadWindow;
+    discMat.uniforms.uEyeDim.value = eyeDarkWin;
+    discMat.uniforms.uGlobalVis.value = galReveal;
 
     wdMat.uniforms.uTime.value = t;
-    wdMat.uniforms.uWarpOpacity.value = Math.max(horizon0, horizon4 * 0.88);
+    wdMat.uniforms.uWarpOpacity.value = horizonWin * galReveal;
   }
 
   function onResize(width, height) {

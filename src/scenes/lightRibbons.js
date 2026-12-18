@@ -287,14 +287,18 @@ export function createLightRibbons({ starTex, glintTex, streakTex, sunburstTex }
   group.add(peakSlash);
 
   function update(t, morph) {
+    // 00:08.1 之前完全隐藏，零杂线干扰奇点/大爆炸/漩涡
+    group.visible = t > 8.10 && morph > 0.15;
+    if (!group.visible) return;
+
     // 仅让树冠编织光带与星尘随圣诞树同步自转；斜掠电影光刃与树顶特写高光保持世界坐标正对镜头！
     const treeSpinY = t * 0.14 * morph;
     mainWoven.rotation.y = treeSpinY;
     subWoven.rotation.y = treeSpinY;
     ribbonSparks.rotation.y = treeSpinY;
 
-    // 紧贴树冠编织的白金斜绕星河带（00:06.15 起渐显，避免在 00:04.6 尖塔期出现杂乱细圈）
-    const wovenVis = smoothstep(6.05, 7.15, t) * morph;
+    // 紧贴树冠编织的白金斜绕星河带（00:09.6 起渐显，00:10.5~00:15.0 璀璨绕枝）
+    const wovenVis = smoothstep(9.55, 10.65, t) * morph;
     mainWoven.visible = wovenVis > 0.005;
     subWoven.visible = wovenVis > 0.005;
     ribbonSparks.visible = wovenVis > 0.005;
@@ -307,17 +311,17 @@ export function createLightRibbons({ starTex, glintTex, streakTex, sunburstTex }
       sparkMat.uniforms.uOpacity.value = wovenVis;
     }
 
-    // 00:04.2 ~ 00:06.5 世界坐标正对镜头的斜掠白金-蓝紫极光光刃（精准居中贯穿树心，零过曝零右偏！）
-    const slashVis = smoothstep(4.2, 4.95, t) * (1.0 - smoothstep(5.95, 6.65, t));
+    // 00:08.15 ~ 00:10.65 世界坐标正对镜头的斜掠白金-蓝紫极光光刃（精准对应 step_77_shot_9~11 & step_83_shot_1！）
+    const slashVis = smoothstep(8.15, 8.85, t) * (1.0 - smoothstep(10.05, 10.65, t));
     flareGroup.visible = slashVis > 0.005;
     if (flareGroup.visible) {
-      const p = smoothstep(4.2, 6.2, t);
+      const p = smoothstep(8.15, 10.25, t);
       flareGroup.position.set(lerp(-0.26, -0.10, p), lerp(1.22, 2.24, p), 1.68);
       diagBeam.scale.set(lerp(6.8, 8.8, p), lerp(0.82, 1.08, p), 1);
       cyanBeam.scale.set(lerp(6.4, 7.8, p), lerp(1.35, 1.55, p), 1);
       violetBeam.scale.set(lerp(6.2, 7.4, p), lerp(1.65, 1.85, p), 1);
 
-      const intensity = lerp(0.68, 0.94, p) * slashVis;
+      const intensity = lerp(0.68, 0.95, p) * slashVis;
       diagBeamMat.opacity = intensity;
       cyanBeamMat.opacity = intensity * lerp(0.76, 0.48, p);
       violetBeamMat.opacity = intensity * lerp(0.68, 0.52, p);
@@ -328,16 +332,13 @@ export function createLightRibbons({ starTex, glintTex, streakTex, sunburstTex }
       burstGlow.scale.setScalar(lerp(0.85, 1.12, p) + Math.sin(t * 7.0) * 0.08);
     }
 
-    // 00:07.3 & 00:11.4 巨球特写时树尖斜绕金带的高光与钻星节点
-    const closeOrbWin =
-      smoothstep(6.6, 7.2, t) * (1.0 - smoothstep(8.0, 8.7, t)) +
-      smoothstep(10.6, 11.2, t);
-    const clampedClose = clamp(closeOrbWin, 0, 1);
-    peakGlint.visible = clampedClose > 0.01;
-    peakSlash.visible = clampedClose > 0.01;
+    // 00:10.4 ~ 00:12.3 巨球特写期树尖斜绕金带的高光与钻星节点（step_83_shot_2~5）
+    const closeOrbWin = smoothstep(10.35, 10.85, t) * (1.0 - smoothstep(11.85, 12.45, t));
+    peakGlint.visible = closeOrbWin > 0.01;
+    peakSlash.visible = closeOrbWin > 0.01;
     if (peakGlint.visible) {
-      peakGlintMat.opacity = clampedClose * (0.72 + 0.28 * Math.sin(t * 5.5));
-      peakSlashMat.opacity = clampedClose * 0.78;
+      peakGlintMat.opacity = closeOrbWin * (0.72 + 0.28 * Math.sin(t * 5.5));
+      peakSlashMat.opacity = closeOrbWin * 0.80;
     }
   }
 
