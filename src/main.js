@@ -23,6 +23,7 @@ import {
   createNebulaDustTexture,
   createSoftGlowTexture,
   createSunburstRaysTexture,
+  createVolumetricMistTexture,
 } from './utils/textures.js';
 import { createMilkyWaySky } from './scenes/milkyWaySky.js';
 import { createGalaxyVortex } from './scenes/galaxyVortex.js';
@@ -44,7 +45,7 @@ const renderer = new THREE.WebGLRenderer({
 renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
 renderer.setSize(window.innerWidth, window.innerHeight);
 renderer.toneMapping = THREE.ACESFilmicToneMapping;
-renderer.toneMappingExposure = 0.94;
+renderer.toneMappingExposure = 1.02;
 
 const scene = new THREE.Scene();
 scene.background = new THREE.Color(THEMES[CONFIG.themeKey].bg);
@@ -69,9 +70,9 @@ composer.addPass(new RenderPass(scene, camera));
 // 精密调校的 HDR 星芒辉光：既让光核、四芒钻闪、金带与天球迸发璀璨神光，又保持深空纯黑与七重水晶纱裙丝缕分明
 const bloomPass = new UnrealBloomPass(
   new THREE.Vector2(window.innerWidth, window.innerHeight),
-  0.42, // strength
-  0.38, // radius
-  0.62  // threshold
+  0.52, // strength
+  0.44, // radius
+  0.54  // threshold
 );
 composer.addPass(bloomPass);
 composer.addPass(new OutputPass());
@@ -170,6 +171,7 @@ composer.addPass(lensPass);
 // 2. 程序化光学贴图与五大宇宙子场景组装
 // ============================================================================
 const glowTex = createSoftGlowTexture(128);
+const mistTex = createVolumetricMistTexture(256);
 const glintTex = createJewelGlintTexture(256);
 const beamTex = createAnamorphicBeamTexture(512, 128);
 const sunburstTex = createSunburstRaysTexture(512);
@@ -178,10 +180,10 @@ const nebulaTex = createNebulaDustTexture(256);
 const audio = createCosmicAudio(CONFIG.audioEnabled);
 
 const sky = createMilkyWaySky({ glowTex, glintTex, nebulaTex });
-const galaxy = createGalaxyVortex({ glowTex, glintTex, beamTex });
-const tree = createCrystalTree({ glowTex, glintTex });
+const galaxy = createGalaxyVortex({ glowTex, glintTex, beamTex, mistTex });
+const tree = createCrystalTree({ glowTex, glintTex, mistTex });
 const ribbons = createSpiralRibbons({ glowTex, glintTex });
-const orb = createNebulaOrb({ glowTex, glintTex, sunburstTex });
+const orb = createNebulaOrb({ glowTex, glintTex, sunburstTex, mistTex });
 
 const wishTipEl = document.getElementById('wish-tip');
 const wishComet = createWishCometSystem({
@@ -211,16 +213,16 @@ const CAM_KEYFRAMES = [
   { t: 2.35, pos: [0.3, 6.6, 5.9], look: [0.0, 0.35, 0.0], roll: -0.10, fov: 46 },
   // 00:03.2 蓄势回掠星盘地平线
   { t: 3.3, pos: [-0.35, 1.65, 6.2], look: [0.0, 1.45, 0.0], roll: 0.12, fov: 50 },
-  // 00:04.2 震撼低仰角：星尘与七重水晶纱裙拔地喷薄冲顶 + 前景斜切虹光金带
-  { t: 4.25, pos: [-0.15, 1.12, 5.2], look: [0.0, 3.85, 0.0], roll: 0.15, fov: 52 },
-  // 00:06.1 低仰角英雄特写：层叠冰晶丝绒裙摆盛放 + 金白光带掠过 + 树顶星云球初现
-  { t: 6.1, pos: [0.26, 1.68, 5.65], look: [0.0, 4.18, 0.0], roll: 0.08, fov: 50 },
-  // 00:09.8 全景史诗揭示：完整七重水晶树 + 360° 放射神光天球 + 树底银河星盘 + 斜向银河带
-  { t: 9.6, pos: [0.0, 3.9, 13.2], look: [0.0, 3.35, 0.0], roll: 0.0, fov: 45 },
-  // 00:11.2 轻推近景凝视树顶星云水晶球流云与微星环
-  { t: 11.2, pos: [0.0, 4.6, 10.6], look: [0.0, 4.1, 0.0], roll: 0.0, fov: 45 },
+  // 00:04.2 震撼低仰角：拉丝星河光丝与羽状星钻树拔地喷薄冲顶 + 前景斜切虹光炫带
+  { t: 4.25, pos: [-0.14, 1.02, 5.15], look: [0.0, 3.68, 0.0], roll: 0.09, fov: 52 },
+  // 00:06.1 低仰角英雄特写：璀璨拉丝星幕盛放 + 炽烈斜切金白光带 + 树顶星云球初现
+  { t: 6.1, pos: [0.18, 1.42, 5.55], look: [0.0, 3.88, 0.0], roll: 0.05, fov: 50 },
+  // 00:09.8 全景史诗揭示：完整羽状星钻神树 + 360° 放射神光珍珠天球 + 树底暖金星盘 + 斜向银河带
+  { t: 9.6, pos: [0.0, 3.38, 13.0], look: [0.0, 3.48, 0.0], roll: 0.0, fov: 45 },
+  // 00:11.2 轻推近景凝视树顶珍珠星云天球与璀璨树冠
+  { t: 11.2, pos: [0.0, 4.35, 10.4], look: [0.0, 4.15, 0.0], roll: 0.0, fov: 45 },
   // 00:12.6 无缝定格至黄金比例全景自由漫游机位
-  { t: 12.6, pos: [0.0, 3.9, 13.2], look: [0.0, 3.35, 0.0], roll: 0.0, fov: 45 },
+  { t: 12.6, pos: [0.0, 3.38, 13.0], look: [0.0, 3.48, 0.0], roll: 0.0, fov: 45 },
 ];
 
 const tmpCamPos = new THREE.Vector3();
@@ -304,14 +306,30 @@ function renderWishTypography() {
 }
 renderWishTypography();
 
-function setCleanMode(isClean) {
-  CONFIG.cleanMode = isClean;
-  document.documentElement.classList.toggle('is-clean', isClean);
+let upgradeUiUnlocked = CONFIG.fixedTime !== null && CONFIG.fixedTime >= 10.2 && !CONFIG.cleanMode;
+
+function syncIntroClass(t) {
+  // 默认前 11.8 秒保持 100% 纯净原片视野（无 UI 遮挡）；播放完毕或用户手动点击「升级面板 [H]」后展开全套升级控制台
+  const inPureIntro = !upgradeUiUnlocked && t < 11.8 && manualMorphOverride === null;
+  document.documentElement.classList.toggle('is-cinema-intro', inPureIntro);
   if (cleanBtn) {
-    cleanBtn.textContent = isClean ? '退出清屏 [H]' : '纯享清屏 [H]';
+    if (CONFIG.cleanMode) {
+      cleanBtn.textContent = '退出清屏 [H]';
+    } else if (inPureIntro) {
+      cleanBtn.textContent = '✦ 升级面板 [H]';
+    } else {
+      cleanBtn.textContent = '纯享清屏 [H]';
+    }
   }
 }
-setCleanMode(CONFIG.cleanMode);
+
+function setCleanMode(isClean, fromUser = false) {
+  CONFIG.cleanMode = isClean;
+  document.documentElement.classList.toggle('is-clean', isClean);
+  if (fromUser && !isClean) upgradeUiUnlocked = true;
+  syncIntroClass(CONFIG.fixedTime ?? (performance.now() - startMs) / 1000);
+}
+setCleanMode(CONFIG.cleanMode, false);
 
 function syncButtonsUI() {
   if (audioBtn) {
@@ -352,11 +370,25 @@ for (const dot of themeDots) {
   dot.addEventListener('click', () => switchTheme(dot.dataset.theme));
 }
 
-cleanBtn?.addEventListener('click', () => setCleanMode(!CONFIG.cleanMode));
+cleanBtn?.addEventListener('click', () => {
+  const inPureIntro = document.documentElement.classList.contains('is-cinema-intro');
+  if (inPureIntro && !CONFIG.cleanMode) {
+    upgradeUiUnlocked = true;
+    syncIntroClass(12.0);
+  } else {
+    setCleanMode(!CONFIG.cleanMode, true);
+  }
+});
 window.addEventListener('keydown', (e) => {
   if (e.target && (e.target.tagName === 'INPUT' || e.target.tagName === 'TEXTAREA')) return;
   if (e.key === 'h' || e.key === 'H') {
-    setCleanMode(!CONFIG.cleanMode);
+    const inPureIntro = document.documentElement.classList.contains('is-cinema-intro');
+    if (inPureIntro && !CONFIG.cleanMode) {
+      upgradeUiUnlocked = true;
+      syncIntroClass(12.0);
+    } else {
+      setCleanMode(!CONFIG.cleanMode);
+    }
   }
 });
 
@@ -378,6 +410,7 @@ function restartCinematic() {
   manualMorphOverride = null;
   freeOrbitActive = false;
   userInteractedOrbit = false;
+  upgradeUiUnlocked = false;
   controls.enabled = false;
   camera.up.set(0, 1, 0);
   startMs = performance.now();
@@ -412,6 +445,10 @@ morphSlider?.addEventListener('input', () => {
 });
 
 wishFireBtn?.addEventListener('click', () => {
+  if (CONFIG.fixedTime !== null) {
+    startMs = performance.now() - CONFIG.fixedTime * 1000;
+    CONFIG.fixedTime = null;
+  }
   // 确保在圣诞树形态下放飞许愿彗星视觉效果最震撼
   if (manualMorphOverride !== null && manualMorphOverride < 0.7) {
     manualMorphOverride = 1.0;
@@ -643,8 +680,13 @@ function renderFrame(t, dt) {
       : 0.0;
   lensPass.uniforms.uBlackFade.value = blackFade;
 
-  // 动态微调辉光：00:04~00:06 能量喷薄时增强璀璨度，00:10 全景时保持水晶纱裙锐利通透
-  bloomPass.strength = 0.42 + eruptWarp * 0.12;
+  // 动态微调辉光：00:04~00:06 能量喷薄时增强璀璨度，00:10 全景保持晶钻熠熠生辉
+  bloomPass.strength = 0.50 + eruptWarp * 0.14;
+
+  if (t >= 11.8 && !CONFIG.originalLoop && !CONFIG.cleanMode) {
+    upgradeUiUnlocked = true;
+  }
+  syncIntroClass(t);
 
   // 终章寄语出现时，在横屏下通过投影偏移把神树平移到右侧黄金分割位（不影响 360° 环绕轴心）
   const aspectNow = window.innerWidth / Math.max(window.innerHeight, 1);
@@ -737,7 +779,7 @@ window.addEventListener('resize', () => {
   lensPass.uniforms.uAspect.value = w / h;
 
   sky.onResize(w, h);
-  galaxy.onResize();
+  galaxy.onResize(w, h);
   tree.onResize();
   ribbons.onResize();
   orb.onResize();

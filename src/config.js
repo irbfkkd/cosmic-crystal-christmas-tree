@@ -133,7 +133,8 @@ export const CONFIG = {
 
   cleanMode: params.get('clean') === '1',
   urlClean: params.get('clean') === '1',
-  showWishCard: params.get('wish') !== '0',
+  // 默认先 100% 还原无字原片；当通过定制分享链接打开（带 title/msg）或用户点击「✦ 寄语」时优雅展开祝福卡片
+  showWishCard: params.has('wish') ? params.get('wish') === '1' : params.has('title') || params.has('msg'),
 
   themeKey: initialThemeKey,
 

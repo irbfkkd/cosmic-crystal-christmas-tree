@@ -43,7 +43,8 @@ body {
 }
 
 /* 纯享清屏模式：一键隐藏全部界面文字，还原原视频 100% 纯净无字宇宙大片 */
-.is-clean .hud-fade {
+.is-clean .hud-fade,
+.is-cinema-intro .hud-intro-hide {
   opacity: 0 !important;
   pointer-events: none !important;
   visibility: hidden;
@@ -54,7 +55,7 @@ body {
 }
 
 .is-clean #clean-btn:hover {
-  opacity: 0.95;
+  opacity: 0.92;
 }
 
 /* ===== 左上角电影时间轴微标 ===== */
