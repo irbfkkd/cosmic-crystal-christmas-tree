@@ -303,49 +303,48 @@ export function createNebulaOrb({ glowTex, glintTex, sunburstTex, mistTex }) {
   applyTheme(CONFIG.themeKey);
 
   function update(t, morph, orbImpactBoost = 0) {
-    // 00:04 仰拍冲顶时球体尚未全亮，00:05.6 起在树尖璀璨点亮（匹配原片 00:04 无球、00:06/00:10 闪耀星云球！）
-    const timeGate = CONFIG.fixedTime !== null ? smoothstep(4.6, 6.2, CONFIG.fixedTime) : smoothstep(4.6, 6.2, t);
-    const vis = smoothstep(0.55, 0.96, morph) * Math.max(timeGate, morph >= 0.99 && CONFIG.fixedTime === null && t > 6.5 ? 1.0 : 0.0);
+    // 严格对齐原片节奏：00:04/00:06 仰拍时树尖直刺画面顶端（天球尚未遮顶），00:06.4 后在拉镜全景中璀璨盛放！
+    const timeGate = smoothstep(6.25, 7.85, t);
+    const vis = smoothstep(0.75, 0.98, morph) * timeGate;
     group.visible = vis > 0.005;
     if (!group.visible) return;
 
-    group.position.y = lerp(2.0, ORB_Y, smoothstep(0.45, 1.0, morph));
-    const scalePop = lerp(0.32, 1.0, vis) * (1.0 + orbImpactBoost * 0.2);
-    innerOrb.scale.setScalar(scalePop);
-    crystalShell.scale.setScalar(scalePop);
-    haloRing.scale.setScalar(scalePop);
+    group.position.y = 6.96;
+    const scalePop = lerp(0.45, 1.0, vis);
+    innerOrb.scale.setScalar(scalePop * 0.92);
+    crystalShell.scale.setScalar(scalePop * 0.92);
+    haloRing.scale.setScalar(scalePop * 0.92);
 
     innerMat.uniforms.uTime.value = t;
     innerMat.uniforms.uOpacity.value = vis;
     innerMat.uniforms.uBoost.value = orbImpactBoost;
     shellMat.uniforms.uOpacity.value = vis;
 
-    baseStar.scale.setScalar(1.15 * scalePop * (1.0 + orbImpactBoost * 0.4));
-    baseStarMat.opacity = clamp(vis * 0.88 + orbImpactBoost * 0.3, 0, 1);
+    baseStar.scale.setScalar(1.05 * scalePop);
+    baseStarMat.opacity = clamp(vis * 0.92, 0, 1);
 
     haloRing.rotation.y = t * 0.55;
     haloMat.uniforms.uTime.value = t;
-    haloMat.uniforms.uOpacity.value = vis * 0.9;
+    haloMat.uniforms.uOpacity.value = vis * 0.88;
 
-    // 360° 柔和放射神光（在 00:08 ~ 00:12 全景时盛放！）
-    const burstIntro = CONFIG.fixedTime !== null ? smoothstep(6.2, 8.8, CONFIG.fixedTime) * vis : smoothstep(6.2, 8.8, t) * vis;
+    const burstIntro = smoothstep(6.6, 8.8, t) * vis;
     const breathe = 0.95 + 0.05 * Math.sin(t * 2.5);
-    const rayScale = (4.6 + orbImpactBoost * 1.6) * breathe * vis;
+    const rayScale = 4.2 * breathe * vis;
 
     sunburstA.position.z = -0.15;
     sunburstA.scale.set(rayScale, rayScale, 1);
-    raysMatA.rotation = t * 0.04;
-    raysMatA.opacity = clamp(burstIntro * 0.92 + orbImpactBoost * 0.35, 0, 1);
+    raysMatA.rotation = t * 0.035;
+    raysMatA.opacity = clamp(burstIntro * 0.92, 0, 1);
 
     sunburstB.position.z = -0.18;
-    sunburstB.scale.set(rayScale * 0.78, rayScale * 0.78, 1);
-    raysMatB.rotation = -t * 0.06 + 0.38;
-    raysMatB.opacity = clamp(burstIntro * 0.65 + orbImpactBoost * 0.3, 0, 1);
+    sunburstB.scale.set(rayScale * 0.76, rayScale * 0.76, 1);
+    raysMatB.rotation = -t * 0.055 + 0.38;
+    raysMatB.opacity = clamp(burstIntro * 0.62, 0, 1);
 
-    const cScale = (2.75 + orbImpactBoost * 1.1) * breathe * vis;
+    const cScale = 2.15 * breathe * vis;
     coronaSprite.position.z = -0.22;
     coronaSprite.scale.set(cScale, cScale, 1);
-    coronaMat.opacity = clamp(vis * 0.45 + orbImpactBoost * 0.35, 0, 1);
+    coronaMat.opacity = clamp(vis * 0.36, 0, 1);
   }
 
   function onResize() {
