@@ -177,9 +177,9 @@ const streakTex = createAnamorphicStreakTexture(512, 128);
 const sunburstTex = createSunburstTexture(512);
 const nebulaTex = createSilkNebulaTexture(256);
 
-const bigBang = createBigBangIntro({ starTex, streakTex });
+const bigBang = createBigBangIntro({ starTex, streakTex, nebulaTex });
 const backdrop = createCosmosBackdrop({ starTex, glintTex, nebulaTex });
-const vortex = createGalacticVortex({ starTex, glintTex, streakTex });
+const vortex = createGalacticVortex({ starTex, glintTex, streakTex, nebulaTex });
 const tree = createCrystalTree({ starTex, glintTex });
 const ribbons = createLightRibbons({ starTex, glintTex, streakTex, sunburstTex });
 const orb = createCelestialOrb({ starTex, sunburstTex });
@@ -702,8 +702,8 @@ function renderFrame(sceneT, clockT, dt) {
     if (dirty) applyAllPalettes();
   }
 
-  // 2. 相机与后期参数（100% 保留原片 32 帧视觉节奏！）
-  const cosmosVis = smoothstep(2.58, 3.55, sceneT);
+  // 2. 相机与后期参数（开篇 00:00 即置身幽邃微光漫天星河，02:45 大爆炸瞬间全幕星河轰然绽放！）
+  const cosmosVis = lerp(0.46, 1.0, smoothstep(2.35, 3.25, sceneT));
   const morph = smootherstep(6.75, 8.45, sceneT);
   const cam = sampleCamera(sceneT, clockT, dt);
 

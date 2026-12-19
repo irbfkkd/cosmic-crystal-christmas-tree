@@ -19,20 +19,26 @@ export function createCosmosBackdrop({ starTex, glintTex, nebulaTex }) {
   milkyWayGroup.rotation.z = 0.50;
   group.add(milkyWayGroup);
 
-  // 分层斑驳星云尘埃（深浅交错的真实天文星尘云脊，绝非一块单调平滑蓝斑！）
+  // 分层斑驳星云尘埃（2.1 升级：124 层广角主星河 + 副星河支流尘带，让 00:00~00:15 每一帧都漫天星河！）
   const cloudSprites = [];
-  const cloudCount = 86;
+  const cloudCount = 124;
   for (let i = 0; i < cloudCount; i++) {
-    const u = (i / (cloudCount - 1) - 0.5) * 2.5;
+    const isSecondaryStream = i >= 92;
+    const u = isSecondaryStream
+      ? ((i - 92) / 31 - 0.5) * 2.4
+      : (i / 91 - 0.5) * 2.6;
     const isDustSpine = i % 3 === 0;
     const col = new THREE.Color();
     const pick = rand();
-    if (pick < 0.44) col.set('#3869b8'); // 深空星海宝蓝
-    else if (pick < 0.72) col.set('#5a4ca8'); // 幽邃月光紫
-    else if (pick < 0.88) col.set('#7fa2dc'); // 冰银星尘脊
-    else col.set('#c4a47e'); // 极淡银河暖尘核
+    if (pick < 0.42) col.set('#3869b8'); // 深空星海宝蓝
+    else if (pick < 0.68) col.set('#6350c4'); // 幽邃月光紫
+    else if (pick < 0.86) col.set('#7fa8e8'); // 冰银星尘脊
+    else col.set('#d4b182'); // 银河暖金尘核
 
-    const baseOp = (isDustSpine ? 0.24 : 0.12) * (0.55 + rand() * 0.65) * (1.0 - Math.abs(u) * 0.18);
+    const baseOp =
+      (isSecondaryStream ? 0.13 : isDustSpine ? 0.27 : 0.15) *
+      (0.58 + rand() * 0.62) *
+      (1.0 - Math.abs(u) * 0.16);
     const mat = new THREE.SpriteMaterial({
       map: nebulaTex,
       color: col,
@@ -42,19 +48,28 @@ export function createCosmosBackdrop({ starTex, glintTex, nebulaTex }) {
       depthWrite: false,
     });
     const sp = new THREE.Sprite(mat);
-    sp.position.set(
-      u * 38.0 + (rand() - 0.5) * 3.8,
-      Math.sin(u * 2.8) * 1.5 + (rand() - 0.5) * (isDustSpine ? 2.2 : 5.4),
-      (rand() - 0.5) * 3.8
-    );
-    const s = (isDustSpine ? 5.2 : 9.8) + rand() * 7.8;
-    sp.scale.set(s * (1.45 + rand() * 0.5), s * (0.62 + rand() * 0.35), 1);
+    if (isSecondaryStream) {
+      // 柔和的副星河支流轻拂左上方与远景，消除大块空黑天幕
+      sp.position.set(
+        u * 40.0 - 4.0 + (rand() - 0.5) * 4.2,
+        7.8 + Math.cos(u * 2.2) * 3.2 + (rand() - 0.5) * 4.0,
+        (rand() - 0.5) * 5.0
+      );
+    } else {
+      sp.position.set(
+        u * 40.0 + (rand() - 0.5) * 3.8,
+        Math.sin(u * 2.6) * 1.8 + (rand() - 0.5) * (isDustSpine ? 2.4 : 6.0),
+        (rand() - 0.5) * 4.2
+      );
+    }
+    const s = (isDustSpine ? 5.6 : 10.6) + rand() * 8.2;
+    sp.scale.set(s * (1.5 + rand() * 0.5), s * (0.64 + rand() * 0.35), 1);
     milkyWayGroup.add(sp);
-    cloudSprites.push({ mat, baseOp, role: pick < 0.44 ? 0 : pick < 0.72 ? 1 : 2, origCol: col.clone() });
+    cloudSprites.push({ mat, baseOp, role: pick < 0.42 ? 0 : pick < 0.68 ? 1 : 2, origCol: col.clone() });
   }
 
-  // 15,000 颗极细写实银河微星（带真实星团聚簇感，复刻原片 00:10 繁密银河星海！）
-  const mwCount = Math.round(15000 * scale);
+  // 22,000 颗极细写实银河微星（主星河 + 广角繁星支流 + 闪烁星团聚簇，打造真正的浩瀚漫天星河！）
+  const mwCount = Math.round(22000 * scale);
   const mwPos = new Float32Array(mwCount * 3);
   const mwCol = new Float32Array(mwCount * 3);
   const mwSeed = new Float32Array(mwCount * 3);
@@ -66,13 +81,21 @@ export function createCosmosBackdrop({ starTex, glintTex, nebulaTex }) {
   const cPure = new THREE.Color('#ffffff');
 
   for (let i = 0; i < mwCount; i++) {
-    const u = (rand() - 0.5) * 2.5;
-    // 沿银河中脊构造略微错落的尘埃星团分布
-    const clusterOff = Math.sin(u * 7.5) * 0.65;
-    const spread = (rand() + rand() + rand() - 1.5) * (rand() < 0.72 ? 2.8 : 6.8);
-    mwPos[i * 3] = u * 38.0;
-    mwPos[i * 3 + 1] = Math.sin(u * 2.6) * 1.3 + clusterOff + spread;
-    mwPos[i * 3 + 2] = (rand() - 0.5) * 5.0;
+    const isBranch = i >= mwCount * 0.76;
+    const u = (rand() - 0.5) * 2.6;
+    if (isBranch) {
+      // 广角外围支流与深空微星团（填满镜头俯仰旋转时四周的深邃宇宙感）
+      const spread = (rand() + rand() - 1.0) * 9.5;
+      mwPos[i * 3] = u * 44.0;
+      mwPos[i * 3 + 1] = (rand() < 0.5 ? 7.5 : -6.2) + Math.cos(u * 2.3) * 3.0 + spread;
+      mwPos[i * 3 + 2] = (rand() - 0.5) * 8.0;
+    } else {
+      const clusterOff = Math.sin(u * 7.5) * 0.72;
+      const spread = (rand() + rand() + rand() - 1.5) * (rand() < 0.70 ? 3.1 : 7.6);
+      mwPos[i * 3] = u * 40.0;
+      mwPos[i * 3 + 1] = Math.sin(u * 2.6) * 1.5 + clusterOff + spread;
+      mwPos[i * 3 + 2] = (rand() - 0.5) * 5.6;
+    }
 
     mwSeed[i * 3] = 0.38 + Math.pow(rand(), 3.4) * 1.95;
     mwSeed[i * 3 + 1] = 0.8 + rand() * 3.2;

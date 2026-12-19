@@ -9,10 +9,202 @@ import { clamp, createRNG, lerp, smoothstep } from '../timeline.js';
  * - 00:02.3 ~ 00:02.8 (shot_8):   电弧球瞬间引爆为巨型白紫放射毛刺冲击波星爆球 + 强水平闪光（配合全屏圆形彩虹晕环）
  * - 00:02.8 ~ 00:03.6 (shot_9~10): 360° 宇宙大爆炸星海爆射（3,400 道金/紫/白/蓝高速径向粒子流）+ 赤道银盘与上下双层水平冲击波光带扩散
  */
-export function createBigBangIntro({ starTex, streakTex }) {
+export function createBigBangIntro({ starTex, streakTex, nebulaTex }) {
   const group = new THREE.Group();
   const rand = createRNG(20260001);
   const scale = CONFIG.particleScale;
+
+  // ===== 0. 2.1 升级：00:00.0 ~ 00:02.6「漫天星河引力汇聚奇点」2,200 道螺旋星尘流丝 + 幽蓝星云吸积盘 =====
+  // 彻底告别死黑背景孤立白点，开场第 0.1 秒即置身浩瀚星河向奇点坍缩孕育的宇宙史诗感！
+  const infallCount = Math.round(2200 * scale);
+  const infMeta = new Float32Array(infallCount * 4); // x: baseR, y: baseAngle, z: speed, w: zSpread
+  const infSeed = new Float32Array(infallCount * 3); // x: size, y: phase, z: colorSeed
+  const infCol = new Float32Array(infallCount * 3);
+  const infDummy = new Float32Array(infallCount * 3);
+
+  const icPure = new THREE.Color('#ffffff');
+  const icSapphire = new THREE.Color('#60a5fa');
+  const icCyan = new THREE.Color('#7dd3fc');
+  const icLav = new THREE.Color('#c4b5fd');
+  const icGold = new THREE.Color('#fde68a');
+
+  for (let i = 0; i < infallCount; i++) {
+    const arm = i % 3;
+    const u = Math.pow(rand(), 0.78);
+    const baseR = 0.65 + u * 8.6;
+    const armA = (arm / 3) * Math.PI * 2 + Math.log(baseR + 0.5) * 2.15 + (rand() + rand() - 1.0) * (0.35 + u * 0.55);
+    infMeta[i * 4] = baseR;
+    infMeta[i * 4 + 1] = armA;
+    infMeta[i * 4 + 2] = 0.28 + rand() * 0.42;
+    infMeta[i * 4 + 3] = (rand() + rand() - 1.0) * (0.45 + u * 2.6);
+
+    infSeed[i * 3] = 0.28 + Math.pow(rand(), 3.2) * 1.35;
+    infSeed[i * 3 + 1] = rand() * Math.PI * 2;
+    infSeed[i * 3 + 2] = rand();
+
+    const s = infSeed[i * 3 + 2];
+    const col = s < 0.34 ? icPure : s < 0.60 ? icSapphire : s < 0.76 ? icLav : s < 0.89 ? icCyan : icGold;
+    infCol[i * 3] = col.r;
+    infCol[i * 3 + 1] = col.g;
+    infCol[i * 3 + 2] = col.b;
+  }
+
+  const infGeo = new THREE.BufferGeometry();
+  infGeo.setAttribute('position', new THREE.BufferAttribute(infDummy, 3));
+  infGeo.setAttribute('aMeta', new THREE.BufferAttribute(infMeta, 4));
+  infGeo.setAttribute('aSeed', new THREE.BufferAttribute(infSeed, 3));
+  infGeo.setAttribute('color', new THREE.BufferAttribute(infCol, 3));
+
+  const infMat = new THREE.ShaderMaterial({
+    uniforms: {
+      uTime: { value: 0 },
+      uPull: { value: 0 },
+      uOpacity: { value: 0 },
+      uPixelRatio: { value: Math.min(window.devicePixelRatio, 1.5) },
+      uMap: { value: starTex },
+    },
+    vertexShader: /* glsl */ `
+      attribute vec4 aMeta;
+      attribute vec3 aSeed;
+      uniform float uTime;
+      uniform float uPull;
+      uniform float uPixelRatio;
+      varying vec3 vColor;
+      varying float vAlpha;
+
+      void main() {
+        // 粒子沿宇宙对数螺旋轨缓缓向奇点坍缩吸入，越靠近奇点旋转越快、星辉越炽！
+        float cycle = fract(aSeed.z + uTime * aMeta.z * 0.26);
+        float pullFac = mix(1.0, 0.22, pow(uPull, 1.45));
+        float r = aMeta.x * (1.0 - cycle * 0.62) * pullFac + 0.08;
+        float spin = uTime * (0.35 + (1.4 / (r + 0.45))) + uPull * 1.85;
+        float ang = aMeta.y + spin;
+
+        // 微微倾斜 18° 呈 3D 立体宇宙星河视角
+        float x = cos(ang) * r;
+        float yFlat = sin(ang) * r;
+        float zFlat = aMeta.w * pullFac * (1.0 - cycle * 0.5);
+        vec3 pos = vec3(x, yFlat * 0.64 + zFlat * 0.26, yFlat * 0.36 - zFlat * 0.65);
+
+        vec4 mvPosition = modelViewMatrix * vec4(pos, 1.0);
+        float tw = 0.48 + 0.52 * sin(uTime * (2.6 + aSeed.z * 4.0) + aSeed.y);
+        float coreBoost = exp(-r * 0.45);
+        float env = smoothstep(0.0, 0.12, cycle) * smoothstep(1.0, 0.78, cycle);
+
+        vColor = mix(color, vec3(1.0, 0.98, 1.0), coreBoost * 0.65);
+        vAlpha = tw * env * (0.58 + coreBoost * 0.65);
+
+        float sz = aSeed.x * (1.0 + coreBoost * 0.85) * uPixelRatio * (34.0 / max(-mvPosition.z, 1.2));
+        gl_PointSize = clamp(sz, 1.0, 11.5);
+        gl_Position = projectionMatrix * mvPosition;
+      }
+    `,
+    fragmentShader: /* glsl */ `
+      uniform sampler2D uMap;
+      uniform float uOpacity;
+      varying vec3 vColor;
+      varying float vAlpha;
+      void main() {
+        if (uOpacity <= 0.004 || vAlpha <= 0.004) discard;
+        vec4 tex = texture2D(uMap, gl_PointCoord);
+        if (tex.a < 0.015) discard;
+        gl_FragColor = vec4(vColor * (1.05 + tex.r * 0.72), tex.a * vAlpha * uOpacity);
+      }
+    `,
+    vertexColors: true,
+    transparent: true,
+    blending: THREE.AdditiveBlending,
+    depthWrite: false,
+  });
+  const infallRiver = new THREE.Points(infGeo, infMat);
+  infallRiver.frustumCulled = false;
+  infallRiver.renderOrder = 6;
+  group.add(infallRiver);
+
+  // 奇点周围缓缓旋聚的幽邃宝蓝-月光紫星云吸积雾晕（+ 2.6s 大爆炸时瞬间化为星河云爆！）
+  const genesisNebulaGeo = new THREE.PlaneGeometry(11.5, 11.5);
+  const genesisNebulaMat = new THREE.ShaderMaterial({
+    uniforms: {
+      uTime: { value: 0 },
+      uOpacity: { value: 0 },
+      uExpand: { value: 0 },
+    },
+    vertexShader: /* glsl */ `
+      varying vec2 vUv;
+      void main() {
+        vUv = uv;
+        gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0);
+      }
+    `,
+    fragmentShader: /* glsl */ `
+      uniform float uTime;
+      uniform float uOpacity;
+      uniform float uExpand;
+      varying vec2 vUv;
+
+      float hash(vec2 p) {
+        return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453);
+      }
+      float noise(vec2 p) {
+        vec2 i = floor(p);
+        vec2 f = fract(p);
+        f = f * f * (3.0 - 2.0 * f);
+        return mix(
+          mix(hash(i), hash(i + vec2(1.0, 0.0)), f.x),
+          mix(hash(i + vec2(0.0, 1.0)), hash(i + vec2(1.0, 1.0)), f.x),
+          f.y
+        );
+      }
+      float fbm(vec2 p) {
+        float v = 0.0;
+        float a = 0.5;
+        for (int i = 0; i < 4; i++) {
+          v += a * noise(p);
+          p = p * 2.05 + vec2(1.7, -2.3);
+          a *= 0.5;
+        }
+        return v;
+      }
+
+      void main() {
+        if (uOpacity <= 0.003) discard;
+        vec2 p = (vUv - 0.5) * 2.0;
+        float r = length(p);
+        if (r >= 1.0) discard;
+        float a = atan(p.y, p.x);
+
+        // 360° 无缝旋转星河云气（前期缓慢旋聚，2.5s 起向外璀璨星云爆散！）
+        float swirl = a - log(max(r, 0.06)) * 2.1 + uTime * 0.42;
+        vec2 suv = vec2(cos(swirl), sin(swirl)) * (1.2 + r * 2.2);
+        float n1 = fbm(suv);
+        float n2 = fbm(suv * 1.9 + vec2(n1 * 1.5, -n1 * 1.2));
+        float arm = pow(0.5 + 0.5 * cos(a * 2.0 - log(max(r, 0.08)) * 3.8 + n1 * 2.0 + uTime * 0.5), 2.2);
+
+        float radEnv = exp(-r * r * mix(4.2, 1.55, uExpand)) * smoothstep(0.98, 0.25, r);
+        float shockRing = exp(-pow((r - mix(0.18, 0.78, uExpand)) * 6.5, 2.0)) * uExpand * (0.45 + 0.55 * n2);
+
+        vec3 sapphire = vec3(0.16, 0.34, 0.88);
+        vec3 amethyst = vec3(0.50, 0.36, 0.96);
+        vec3 cyanIce = vec3(0.38, 0.80, 1.0);
+        vec3 goldSpark = vec3(1.0, 0.86, 0.55);
+
+        vec3 col = mix(sapphire, amethyst, smoothstep(0.25, 0.78, n2));
+        col = mix(col, cyanIce, arm * n1 * 0.65);
+        col = mix(col, goldSpark, shockRing * 0.55);
+
+        float alpha = (radEnv * (0.28 + arm * 0.48) * n1 + shockRing * 0.45) * uOpacity;
+        if (alpha < 0.003) discard;
+        gl_FragColor = vec4(col * (1.1 + uExpand * 0.45), clamp(alpha, 0.0, 0.88));
+      }
+    `,
+    transparent: true,
+    blending: THREE.AdditiveBlending,
+    depthWrite: false,
+  });
+  const genesisNebula = new THREE.Mesh(genesisNebulaGeo, genesisNebulaMat);
+  genesisNebula.position.z = -0.35;
+  genesisNebula.renderOrder = 5;
+  group.add(genesisNebula);
 
   // ===== 1. 中心奇点星火（00:00.1 ~ 00:02.6） =====
   const seedCoreMat = new THREE.SpriteMaterial({
@@ -570,6 +762,29 @@ export function createBigBangIntro({ starTex, streakTex }) {
     group.visible = active;
     if (!active) return;
 
+    // 0. 00:00.0 ~ 00:03.65 漫天星河引力汇聚奇点 + 大爆炸体积星云扩散！
+    const infallFadeIn = smoothstep(0.0, 0.55, t);
+    const infallFadeOut = 1.0 - smoothstep(2.45, 2.95, t);
+    const infallVis = infallFadeIn * infallFadeOut;
+    infallRiver.visible = infallVis > 0.003;
+    if (infallRiver.visible) {
+      infMat.uniforms.uTime.value = t;
+      infMat.uniforms.uPull.value = smoothstep(0.35, 2.45, t);
+      infMat.uniforms.uOpacity.value = infallVis * 0.92;
+    }
+
+    const genNebIn = smoothstep(0.0, 0.75, t);
+    const genNebOut = 1.0 - smoothstep(2.72, 3.16, t);
+    const genNebVis = genNebIn * genNebOut;
+    genesisNebula.visible = genNebVis > 0.003;
+    if (genesisNebula.visible) {
+      const expand = smoothstep(2.42, 3.25, t);
+      genesisNebulaMat.uniforms.uTime.value = t;
+      genesisNebulaMat.uniforms.uExpand.value = expand;
+      genesisNebulaMat.uniforms.uOpacity.value = genNebVis * lerp(0.56, 0.92, expand);
+      genesisNebula.scale.setScalar(lerp(0.82, 1.55, expand));
+    }
+
     // 1. 0.05s ~ 1.25s 奇点星火缓缓点燃 -> 2.4s 冲顶引爆
     const seedFadeIn = smoothstep(0.12, 1.35, t);
     const seedFadeOut = 1.0 - smoothstep(2.45, 3.05, t);
@@ -630,6 +845,7 @@ export function createBigBangIntro({ starTex, streakTex }) {
 
   function onResize(width, height) {
     burstMat.uniforms.uAspect.value = width / Math.max(height, 1);
+    infMat.uniforms.uPixelRatio.value = Math.min(window.devicePixelRatio, 1.5);
   }
 
   return { group, update, onResize };

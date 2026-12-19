@@ -10,7 +10,7 @@ import { clamp, createRNG, lerp, smoothstep } from '../timeline.js';
  * - 00:04.0 (step_49): 低空掠射星海直冲暖金太阳核 + 划破左上夜空的细长高轨流星光弧
  * - 00:10 (step_45_shot_1): 34,000 颗发丝级精细银钻/香槟金/幽蓝紫丝绒星毯 + 树底紧密暖金耀斑光池
  */
-export function createGalacticVortex({ starTex, glintTex, streakTex }) {
+export function createGalacticVortex({ starTex, glintTex, streakTex, nebulaTex }) {
   const group = new THREE.Group();
   const rand = createRNG(77143132);
   const scale = CONFIG.particleScale;
@@ -146,8 +146,8 @@ export function createGalacticVortex({ starTex, glintTex, streakTex }) {
   basePool.position.y = 0.015;
   group.add(basePool);
 
-  // ===== 2. 域扭曲 FBM 暗烟丝雾螺旋星云盘（彻底打碎光滑灰白同心圆，还原 00:01 & 00:02 真实哈勃深空星云！） =====
-  const spiralDiskGeo = new THREE.PlaneGeometry(18.5, 18.5);
+  // ===== 2. 2.1 升级：哈勃级璀璨星河螺旋星云盘（2.85s 即随大爆炸绽放，宝蓝/极光青/星紫/金核流光！） =====
+  const spiralDiskGeo = new THREE.PlaneGeometry(21.5, 21.5);
   spiralDiskGeo.rotateX(-Math.PI / 2);
   const spiralDiskMat = new THREE.ShaderMaterial({
     uniforms: {
@@ -199,39 +199,46 @@ export function createGalacticVortex({ starTex, glintTex, streakTex }) {
       void main() {
         if (uOpacity <= 0.003) discard;
         float r = length(vPos.xz);
-        if (r > 9.1 || r < 0.25) discard;
+        if (r > 10.6 || r < 0.22) discard;
 
         float angle = atan(vPos.z, vPos.x);
-        float logR = log(max(r, 0.25));
+        float logR = log(max(r, 0.22));
 
-        // 使用 360° 连续平滑的旋转极坐标向量采样有机 FBM 宇宙烟尘与暗带，彻底消除 ±π 接缝与机械正弦环！
+        // 360° 无缝旋转域扭曲哈勃级星河旋臂 + 星团发光结节，彻底告别暗灰单薄雾盘！
         float rotA = angle - logR * 2.55 + uTime * 0.22;
         vec2 spUv = vec2(cos(rotA), sin(rotA)) * (1.35 + logR * 0.92);
         float n1 = fbm2(spUv);
         float n2 = fbm2(spUv * 2.15 + vec2(n1 * 1.65, -n1 * 1.25));
-        float dustBreak = smoothstep(0.24, 0.78, n2);
+        float dustBreak = smoothstep(0.18, 0.78, n2);
 
-        float armMain = 0.5 + 0.5 * cos(angle * 2.0 - logR * 4.4 + n1 * 1.65 + uTime * 0.35);
-        float armWisp = 0.5 + 0.5 * cos(angle * 3.0 - logR * 7.2 - n2 * 1.4 + uTime * 0.50);
-        float fineFilament = 0.5 + 0.5 * cos(angle * 2.0 - logR * 11.8 + n1 * 0.85 + uTime * 0.40);
+        float armMain = 0.5 + 0.5 * cos(angle * 2.0 - logR * 4.3 + n1 * 1.7 + uTime * 0.34);
+        float armWisp = 0.5 + 0.5 * cos(angle * 3.0 - logR * 7.0 - n2 * 1.45 + uTime * 0.48);
+        float fineFilament = 0.5 + 0.5 * cos(angle * 2.0 - logR * 11.4 + n1 * 0.9 + uTime * 0.38);
 
-        float nebula = (pow(armMain, 3.8) * 0.52 + pow(armWisp, 4.6) * 0.32) * dustBreak;
-        float silkEdge = pow(fineFilament, 11.0) * smoothstep(0.32, 0.78, n1) * 0.52;
+        float nebula = (pow(armMain, 3.0) * 0.62 + pow(armWisp, 3.8) * 0.42) * (0.28 + 0.72 * dustBreak);
+        float silkEdge = pow(fineFilament, 9.5) * smoothstep(0.28, 0.78, n1) * 0.65;
+        // 旋臂内高亮恒星诞生云结（湛蓝青与暖金微光）
+        float starNursery = pow(armMain * n2, 3.4) * 0.85;
 
-        // 00:02 时内环内部 r < 2.02 完全漆黑深邃，凸显中心钻白尖塔与清晰双光环！
-        float innerMask = mix(smoothstep(0.35, 1.5, r), smoothstep(2.12, 2.75, r), uEyeHole);
-        float outerMask = 1.0 - smoothstep(4.6, 9.0, r);
+        // 00:06.4 俯瞰双环时内环内部 r < 2.02 深黑澄澈，凸显钻白尖塔与流金双环
+        float innerMask = mix(smoothstep(0.32, 1.35, r), smoothstep(2.12, 2.75, r), uEyeHole);
+        float outerMask = 1.0 - smoothstep(5.2, 10.5, r);
+        float coreWarmth = exp(-r * r * 0.14) * (1.0 - uEyeHole);
 
-        vec3 deepIndigo = vec3(0.11, 0.15, 0.38);
-        vec3 smokyLav = vec3(0.42, 0.40, 0.76);
-        vec3 silverWisp = vec3(0.84, 0.88, 1.0);
+        vec3 royalSapphire = vec3(0.16, 0.34, 0.86);
+        vec3 cosmicViolet = vec3(0.50, 0.42, 0.96);
+        vec3 cyanRiver = vec3(0.42, 0.82, 1.0);
+        vec3 silverWisp = vec3(0.90, 0.94, 1.0);
+        vec3 warmCore = vec3(1.0, 0.84, 0.54);
 
-        vec3 col = mix(deepIndigo, smokyLav, smoothstep(0.15, 0.75, nebula * 1.8 + n1 * 0.3));
-        col = mix(col, silverWisp, clamp(silkEdge * 1.6, 0.0, 0.85));
+        vec3 col = mix(royalSapphire, cosmicViolet, smoothstep(0.18, 0.78, n2));
+        col = mix(col, cyanRiver, clamp(starNursery * 1.4 + pow(armMain, 4.0) * 0.42, 0.0, 0.88));
+        col = mix(col, silverWisp, clamp(silkEdge * 1.4, 0.0, 0.85));
+        col = mix(col, warmCore, clamp(coreWarmth * 0.72, 0.0, 0.78));
 
-        float alpha = (nebula * 0.34 + silkEdge * 0.28) * innerMask * outerMask * uOpacity;
+        float alpha = (nebula * 0.44 + silkEdge * 0.34 + starNursery * 0.24) * innerMask * outerMask * uOpacity;
         if (alpha < 0.003) discard;
-        gl_FragColor = vec4(col, clamp(alpha, 0.0, 0.55));
+        gl_FragColor = vec4(col * 1.15, clamp(alpha, 0.0, 0.68));
       }
     `,
     transparent: true,
@@ -242,6 +249,39 @@ export function createGalacticVortex({ starTex, glintTex, streakTex }) {
   const spiralNebulaDisk = new THREE.Mesh(spiralDiskGeo, spiralDiskMat);
   spiralNebulaDisk.position.y = -0.02;
   group.add(spiralNebulaDisk);
+
+  // ===== 2B. 2.1 升级：68 层 3D 立体星河云团（赋予 03:20~07:20 真正飞越星河大海的体积纵深！） =====
+  const riverCloudGroup = new THREE.Group();
+  group.add(riverCloudGroup);
+  const riverClouds = [];
+  if (nebulaTex) {
+    const cloudCount = 68;
+    for (let i = 0; i < cloudCount; i++) {
+      const arm = i % 3;
+      const p = Math.pow(rand(), 0.85);
+      const r = 1.65 + p * 8.2;
+      const a = (arm / 3) * Math.PI * 2 + Math.log(r + 0.5) * 2.85 + (rand() - 0.5) * 0.55;
+      const pick = rand();
+      const col = new THREE.Color(
+        pick < 0.40 ? '#2563eb' : pick < 0.68 ? '#6d4aff' : pick < 0.88 ? '#38bdf8' : '#f59e0b'
+      );
+      const baseOp = (0.11 + rand() * 0.14) * (1.0 - p * 0.35);
+      const mat = new THREE.SpriteMaterial({
+        map: nebulaTex,
+        color: col,
+        transparent: true,
+        opacity: 0,
+        blending: THREE.AdditiveBlending,
+        depthWrite: false,
+      });
+      const sp = new THREE.Sprite(mat);
+      sp.position.set(Math.cos(a) * r, (rand() - 0.5) * (0.28 + p * 0.55), Math.sin(a) * r);
+      const sz = (1.6 + rand() * 2.6) * (0.75 + p * 0.75);
+      sp.scale.set(sz * 1.55, sz * 0.62, 1);
+      riverCloudGroup.add(sp);
+      riverClouds.push({ mat, baseOp, r, role: pick < 0.40 ? 0 : pick < 0.68 ? 1 : 2, origCol: col.clone() });
+    }
+  }
 
   // ===== 3. 00:02 专属锐利同心光环 + 00:00 悬浮淡冰细环 + 00:04.0 左上夜空高轨弧光 + 00:02 纵向极轨细丝 =====
   function createFineRing(radius, halfWidth, tiltX = 0, tiltZ = 0, sharpness = 22.0, arcLimit = 0.0) {
@@ -860,6 +900,12 @@ export function createGalacticVortex({ starTex, glintTex, streakTex }) {
     basePoolMat.uniforms.uGoldTint.value.copy(palette.floorTint);
     discMat.uniforms.uFloorTint.value.copy(palette.floorTint);
     coreGoldHaloMat.color.copy(palette.floorTint);
+    for (let i = 0; i < riverClouds.length; i++) {
+      const c = riverClouds[i];
+      if (c.role === 0) c.mat.color.copy(palette.skyA);
+      else if (c.role === 1) c.mat.color.copy(palette.skyB);
+      else c.mat.color.copy(c.origCol).lerp(palette.aurora, 0.35);
+    }
   }
 
   function update(t, morph, cameraRoll = 0, rippleR = 0, rippleStrength = 0) {
@@ -908,13 +954,23 @@ export function createGalacticVortex({ starTex, glintTex, streakTex }) {
     horizonGlowMat.rotation = -cameraRoll;
     horizonGlowMat.opacity = hGlowVis * 0.36;
 
-    // 2. 域扭曲 FBM 暗烟丝雾螺旋星云圆盘（00:04.7 ~ 00:07.8 倾转与俯瞰阶段）
-    const nebulaVis = smoothstep(4.65, 5.20, t) * (1.0 - smoothstep(7.25, 8.05, t));
+    // 2. 哈勃级璀璨星河螺旋星云圆盘 + 68 层 3D 立体星河云团（2.85s 即随大爆炸浩瀚展开！）
+    const nebulaVis = smoothstep(2.85, 3.45, t) * (1.0 - smoothstep(7.25, 8.05, t));
     spiralNebulaDisk.visible = nebulaVis > 0.005;
     if (spiralNebulaDisk.visible) {
       spiralDiskMat.uniforms.uTime.value = t;
-      spiralDiskMat.uniforms.uOpacity.value = nebulaVis;
+      spiralDiskMat.uniforms.uOpacity.value = nebulaVis * lerp(0.86, 1.0, smoothstep(4.2, 5.2, t));
       spiralDiskMat.uniforms.uEyeHole.value = eyeDarkWin;
+    }
+
+    riverCloudGroup.visible = nebulaVis > 0.005;
+    if (riverCloudGroup.visible) {
+      riverCloudGroup.rotation.y = -t * 0.14;
+      for (let i = 0; i < riverClouds.length; i++) {
+        const c = riverClouds[i];
+        const eyeFade = eyeDarkWin > 0.01 && c.r < 3.2 ? 1.0 - eyeDarkWin * 0.88 : 1.0;
+        c.mat.opacity = c.baseOp * nebulaVis * eyeFade;
+      }
     }
 
     // 00:04.8 ~ 00:05.9 镶星纤细螺旋星轨（step_77_shot_2 & shot_3）
