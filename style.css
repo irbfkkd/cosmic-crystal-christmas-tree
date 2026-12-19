@@ -437,41 +437,101 @@ body.is-dragging #scene {
   justify-content: space-between;
 }
 
-/* ===== 纯享模式微退出口 & 录制中指示 & 轻提示 ===== */
-.exit-clean-btn {
-  position: fixed;
-  right: 18px;
-  bottom: 18px;
-  z-index: 25;
+/* ===== 纯享模式微浮标 & 底部控制栏收起/展开态 ===== */
+.corner-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
   padding: 6px 13px;
   border-radius: 999px;
   border: 1px solid rgba(224, 231, 255, 0.16);
   background: rgba(6, 10, 22, 0.42);
   backdrop-filter: blur(10px);
-  color: rgba(224, 231, 255, 0.65);
+  -webkit-backdrop-filter: blur(10px);
+  color: rgba(224, 231, 255, 0.72);
   font-family: system-ui, -apple-system, 'PingFang SC', sans-serif;
   font-size: 11.5px;
+  letter-spacing: 0.04em;
   cursor: pointer;
-  opacity: 0;
-  pointer-events: none;
-  transition: opacity 0.35s ease, color 0.2s ease;
+  transition: opacity 0.35s ease, color 0.2s ease, border-color 0.2s ease, background 0.2s ease;
 }
 
-body.is-clean .exit-clean-btn {
-  opacity: 0.32;
+.corner-pill:hover {
+  color: #ffffff;
+  border-color: var(--glass-border-hover);
+  background: rgba(12, 18, 38, 0.68);
+}
+
+.clean-float-bar {
+  position: fixed;
+  right: 18px;
+  bottom: 18px;
+  z-index: 25;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  opacity: 0;
+  pointer-events: none;
+  transition: opacity 0.35s ease;
+}
+
+body.is-clean .clean-float-bar {
+  opacity: 0.28;
   pointer-events: auto;
 }
 
-body.is-clean .exit-clean-btn:hover {
-  opacity: 0.95;
-  color: #ffffff;
+body.is-clean .clean-float-bar:hover {
+  opacity: 0.96;
 }
 
-body.is-clean .wish-card,
-body.is-clean .studio-dock,
+.show-dock-btn {
+  position: fixed;
+  right: 18px;
+  bottom: 18px;
+  z-index: 24;
+  opacity: 0;
+  pointer-events: none;
+  transform: translateY(8px);
+  transition: opacity 0.35s ease, transform 0.35s ease, color 0.2s ease, border-color 0.2s ease;
+}
+
+body.is-dock-hidden:not(.is-clean) .show-dock-btn.is-visible {
+  opacity: 0.34;
+  pointer-events: auto;
+  transform: translateY(0);
+}
+
+body.is-dock-hidden:not(.is-clean) .show-dock-btn.is-visible:hover {
+  opacity: 0.96;
+}
+
+/* 收起底栏或进入纯享时：底部控制胶囊丝滑退隐、保留右侧高定星空贺卡并隐藏操作说明行 */
+body.is-dock-hidden .studio-dock,
+body.is-clean .studio-dock {
+  opacity: 0 !important;
+  pointer-events: none !important;
+  transform: translateX(-50%) translateY(20px) !important;
+}
+
 body.is-clean .intro-audio-btn {
   opacity: 0 !important;
   pointer-events: none !important;
+}
+
+body.is-clean .wish-hint,
+body.is-dock-hidden .wish-hint {
+  opacity: 0;
+  max-height: 0;
+  margin-top: 0;
+  overflow: hidden;
+  transition: opacity 0.4s ease, margin-top 0.4s ease;
+}
+
+/* 仅当用户主动点击「隐藏贺卡」时才隐去右侧贺卡，进入纯树壁纸态 */
+body.is-card-hidden .wish-card {
+  opacity: 0 !important;
+  pointer-events: none !important;
+  transform: translateY(-50%) translateX(24px);
 }
 
 .rec-indicator {
@@ -725,6 +785,27 @@ body.is-clean .intro-audio-btn {
 
   .wish-card.is-visible {
     transform: translateX(50%) translateY(0);
+  }
+
+  body.is-dock-hidden .wish-card,
+  body.is-clean .wish-card {
+    bottom: 54px;
+  }
+
+  .show-dock-btn,
+  .clean-float-bar {
+    left: 50%;
+    right: auto;
+    bottom: 14px;
+    transform: translateX(-50%);
+  }
+
+  body.is-dock-hidden:not(.is-clean) .show-dock-btn.is-visible {
+    transform: translateX(-50%);
+  }
+
+  body.is-card-hidden .wish-card {
+    transform: translateX(50%) translateY(18px);
   }
 
   .wish-eyebrow {

@@ -46,6 +46,9 @@ export function createStudioUi({
   const btnRecord = document.getElementById('btn-record');
   const btnClean = document.getElementById('btn-clean');
   const btnReplay = document.getElementById('btn-replay');
+  const btnHideDock = document.getElementById('btn-hide-dock');
+  const showDockBtn = document.getElementById('show-dock-btn');
+  const toggleCleanCardBtn = document.getElementById('toggle-clean-card-btn');
   const exitCleanBtn = document.getElementById('exit-clean-btn');
 
   const recIndicator = document.getElementById('rec-indicator');
@@ -66,6 +69,8 @@ export function createStudioUi({
   let modalThemeKey = CONFIG.themeKey;
   let activeChapterId = 'finale';
   let isClean = CONFIG.clean;
+  let isDockHidden = false;
+  let isCardHidden = false;
   let toastTimer = null;
 
   if (isClean) {
@@ -336,13 +341,40 @@ export function createStudioUi({
   function setCleanMode(next) {
     isClean = Boolean(next);
     document.body.classList.toggle('is-clean', isClean);
+    if (!isClean) {
+      isCardHidden = false;
+      document.body.classList.remove('is-card-hidden');
+      if (toggleCleanCardBtn) toggleCleanCardBtn.textContent = '隐藏贺卡';
+    }
     closePopovers();
     onCleanChange?.(isClean);
-    if (isClean) showToast('⛶ 已进入纯享宇宙壁纸模式（按 H 退出）', 1800);
+    if (isClean) {
+      showToast('✦ 已进入纯享贺卡模式（右下角可切换仅看神树或按 H 退出）', 2200);
+    }
+  }
+
+  function setDockHidden(next) {
+    isDockHidden = Boolean(next);
+    document.body.classList.toggle('is-dock-hidden', isDockHidden);
+    closePopovers();
+    if (isDockHidden) {
+      showToast('✦ 已收起底栏 · 点击「展开控制栏」或按 D 恢复', 1800);
+    }
+  }
+
+  function setCardHidden(next) {
+    isCardHidden = Boolean(next);
+    document.body.classList.toggle('is-card-hidden', isCardHidden);
+    if (toggleCleanCardBtn) {
+      toggleCleanCardBtn.textContent = isCardHidden ? '显示贺卡' : '隐藏贺卡';
+    }
   }
 
   btnClean?.addEventListener('click', () => setCleanMode(!isClean));
   exitCleanBtn?.addEventListener('click', () => setCleanMode(false));
+  toggleCleanCardBtn?.addEventListener('click', () => setCardHidden(!isCardHidden));
+  btnHideDock?.addEventListener('click', () => setDockHidden(true));
+  showDockBtn?.addEventListener('click', () => setDockHidden(false));
 
   btnReplay?.addEventListener('click', () => {
     closePopovers();
@@ -361,6 +393,9 @@ export function createStudioUi({
     if (e.target && /^(INPUT|TEXTAREA)$/.test(e.target.tagName)) return;
     if (e.key === 'h' || e.key === 'H') {
       setCleanMode(!isClean);
+    } else if (e.key === 'd' || e.key === 'D') {
+      if (isClean) setCleanMode(false);
+      else setDockHidden(!isDockHidden);
     } else if (e.key === 'Escape') {
       closeModal();
       closePopovers();
@@ -375,6 +410,7 @@ export function createStudioUi({
     showToast,
     isModalOpen: () => Boolean(modal?.classList.contains('is-open')),
     isCleanMode: () => isClean,
+    isCardVisible: () => !isCardHidden,
     setWishCount(count) {
       if (wishBadge) {
         wishBadge.hidden = count <= 0;
@@ -397,9 +433,10 @@ export function createStudioUi({
       introAudioBtn?.classList.toggle('is-visible', showIntroAudio);
 
       const showDock = !hideAllForFixed && !isClean && isInteractiveStage;
-      dock?.classList.toggle('is-visible', showDock);
+      dock?.classList.toggle('is-visible', showDock && !isDockHidden);
+      showDockBtn?.classList.toggle('is-visible', showDock && isDockHidden);
 
-      const showCard = !hideAllForFixed && !isClean && isInteractiveStage && !cardReceded;
+      const showCard = !hideAllForFixed && !isCardHidden && isInteractiveStage && !cardReceded;
       wishCard?.classList.toggle('is-visible', showCard);
       wishCard?.classList.toggle('is-receded', Boolean(cardReceded));
     },

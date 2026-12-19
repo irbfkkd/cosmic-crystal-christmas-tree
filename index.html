@@ -85,16 +85,28 @@
     <button id="btn-record" class="dock-icon-btn" type="button" title="录制 15 秒高清大片 WebM" aria-label="录制">
       <svg class="ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><rect x="2" y="6" width="14" height="12" rx="2"/><polygon points="22 8 16 12 22 16 22 8"/></svg>
     </button>
-    <button id="btn-clean" class="dock-icon-btn" type="button" title="纯享无 UI 宇宙壁纸模式 [H]" aria-label="纯享">
+    <button id="btn-clean" class="dock-icon-btn" type="button" title="纯享赏树模式（保留贺卡，隐藏工具栏）[H]" aria-label="纯享">
       <svg class="ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M8 3H5a2 2 0 0 0-2 2v3m18 0V5a2 2 0 0 0-2-2h-3m0 18h3a2 2 0 0 0 2-2v-3M3 16v3a2 2 0 0 0 2 2h3"/></svg>
     </button>
     <button id="btn-replay" class="dock-icon-btn" type="button" title="从 00:00 奇点大爆炸完整重播" aria-label="重播">
       <svg class="ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><polyline points="1 4 1 10 7 10"/><path d="M3.51 15a9 9 0 1 0 2.13-9.36L1 10"/></svg>
     </button>
+    <button id="btn-hide-dock" class="dock-icon-btn" type="button" title="收起底部控制栏 [D]" aria-label="收起控制栏">
+      <svg class="ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><polyline points="6 9 12 15 18 9"/></svg>
+    </button>
   </nav>
 
-  <!-- 纯享模式退出微浮标 -->
-  <button id="exit-clean-btn" class="exit-clean-btn" type="button" title="退出纯享模式 [H]">退出纯享 · H</button>
+  <!-- 收起底部控制栏时的极隐微展开按钮 -->
+  <button id="show-dock-btn" class="corner-pill show-dock-btn" type="button" title="展开底部控制栏 [D]" aria-label="展开控制栏">
+    <svg class="ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><polyline points="18 15 12 9 6 15"/></svg>
+    <span>展开控制栏</span>
+  </button>
+
+  <!-- 纯享模式微浮标（默认保留右侧星空贺卡，支持一键切换仅看神树或退出纯享） -->
+  <div id="clean-float-bar" class="clean-float-bar" aria-label="纯享模式快捷控制">
+    <button id="toggle-clean-card-btn" class="corner-pill" type="button" title="在纯享模式中显示或隐藏右侧贺卡">隐藏贺卡</button>
+    <button id="exit-clean-btn" class="corner-pill" type="button" title="退出纯享模式 [H]">退出纯享 · H</button>
+  </div>
 
   <!-- 录制中微提示 -->
   <div id="rec-indicator" class="rec-indicator" hidden>

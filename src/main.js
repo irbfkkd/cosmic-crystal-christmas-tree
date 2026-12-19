@@ -582,12 +582,12 @@ function sampleCamera(sceneT, clockT, dt) {
         ? 0.0
         : smoothstep(14.1, 15.3, sceneT);
 
-  // 右侧贺卡展示时，宽屏桌面端将圣诞树极轻柔左偏留出右侧深空诗意留白（绝不重叠树冠！）
+  // 右侧贺卡展示时（含纯享保留贺卡及收起底栏状态），宽屏桌面端将圣诞树极轻柔左偏留出右侧深空诗意留白！
   const showCardRight =
     interactiveStage &&
     frozenChapterT === null &&
     !orbit.userInteracted &&
-    !ui.isCleanMode() &&
+    ui.isCardVisible() &&
     isWideDesktop &&
     sceneT >= 14.9;
   const desiredShift = showCardRight ? 1.15 : 0.0;
@@ -632,7 +632,7 @@ function sampleCamera(sceneT, clockT, dt) {
       interactiveStage &&
       frozenChapterT === null &&
       !orbit.userInteracted &&
-      !ui.isCleanMode() &&
+      ui.isCardVisible() &&
       sceneT >= 14.9
         ? holdWeight
         : 0.0;
