@@ -13,15 +13,15 @@ import { clamp, lerp } from '../timeline.js';
  */
 export function createWishComet({ starTex, glintTex, streakTex }) {
   const group = new THREE.Group();
-  const ORB_TARGET = new THREE.Vector3(0, 6.72, 0);
+  const ORB_TARGET = new THREE.Vector3(0, 7.26, 0);
 
   const tintColor = new THREE.Color('#fde68a');
   const wishCount = { value: 0 };
 
-  // ===== 1. 活跃飞行中的许愿彗星（支持同时连放最多 4 颗） =====
+  // ===== 1. 活跃飞行中的许愿彗星（升级为面向镜头 3D 体积锥形发光彗尾丝带 + 120 颗碎星尾迹！） =====
   const activeComets = [];
   const MAX_COMETS = 4;
-  const TRAIL_SEGS = 44;
+  const TRAIL_SEGS = 48;
 
   function createCometSlot() {
     const slotGroup = new THREE.Group();
@@ -36,40 +36,92 @@ export function createWishComet({ starTex, glintTex, streakTex }) {
       depthWrite: false,
     });
     const headCore = new THREE.Sprite(headCoreMat);
-    headCore.scale.set(0.65, 0.65, 1);
+    headCore.scale.set(0.82, 0.82, 1);
     headCore.renderOrder = 14;
 
     const headGlintMat = new THREE.SpriteMaterial({
       map: glintTex,
       color: tintColor.clone(),
       transparent: true,
-      opacity: 0.95,
+      opacity: 0.98,
       blending: THREE.AdditiveBlending,
       depthWrite: false,
     });
     const headGlint = new THREE.Sprite(headGlintMat);
-    headGlint.scale.set(1.25, 1.25, 1);
+    headGlint.scale.set(1.55, 1.55, 1);
     headGlint.renderOrder = 15;
 
-    // 丝滑渐隐彗尾折线
-    const trailPos = new Float32Array((TRAIL_SEGS + 1) * 3);
-    const trailCol = new Float32Array((TRAIL_SEGS + 1) * 3);
+    // 面向相机的 3D 体积锥形发光丝带彗尾（彻底告别 WebGL 1px 细线，炽白核心 + 流光棱镜羽化拖尾！）
+    const vertCount = (TRAIL_SEGS + 1) * 2;
+    const trailPos = new Float32Array(vertCount * 3);
+    const trailUvs = new Float32Array(vertCount * 2);
+    const trailIdx = new Uint16Array(TRAIL_SEGS * 6);
+    for (let i = 0; i <= TRAIL_SEGS; i++) {
+      const f = i / TRAIL_SEGS;
+      trailUvs[i * 4] = f;
+      trailUvs[i * 4 + 1] = 0.0;
+      trailUvs[i * 4 + 2] = f;
+      trailUvs[i * 4 + 3] = 1.0;
+    }
+    for (let i = 0; i < TRAIL_SEGS; i++) {
+      const a = i * 2;
+      const o = i * 6;
+      trailIdx[o] = a;
+      trailIdx[o + 1] = a + 1;
+      trailIdx[o + 2] = a + 2;
+      trailIdx[o + 3] = a + 1;
+      trailIdx[o + 4] = a + 3;
+      trailIdx[o + 5] = a + 2;
+    }
     const trailGeo = new THREE.BufferGeometry();
+    trailGeo.setIndex(new THREE.BufferAttribute(trailIdx, 1));
     trailGeo.setAttribute('position', new THREE.BufferAttribute(trailPos, 3));
-    trailGeo.setAttribute('color', new THREE.BufferAttribute(trailCol, 3));
-    const trailMat = new THREE.LineBasicMaterial({
-      vertexColors: true,
+    trailGeo.setAttribute('uv', new THREE.BufferAttribute(trailUvs, 2));
+
+    const trailMat = new THREE.ShaderMaterial({
+      uniforms: {
+        uTime: { value: 0 },
+        uColor: { value: tintColor.clone() },
+        uOpacity: { value: 0 },
+      },
+      vertexShader: /* glsl */ `
+        varying vec2 vUv;
+        void main() {
+          vUv = uv;
+          gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0);
+        }
+      `,
+      fragmentShader: /* glsl */ `
+        uniform float uTime;
+        uniform vec3 uColor;
+        uniform float uOpacity;
+        varying vec2 vUv;
+        void main() {
+          if (uOpacity <= 0.004) discard;
+          float f = vUv.x; // 0 = 彗头，1 = 彗尾末梢
+          float crossD = abs(vUv.y - 0.5) * 2.0;
+          float spine = exp(-crossD * crossD * 22.0);
+          float glow = exp(-crossD * crossD * 3.8);
+          float along = pow(max(0.0, 1.0 - f), 1.65) * smoothstep(0.0, 0.04, f + 0.02);
+          float shimmer = 0.82 + 0.18 * sin(f * 26.0 - uTime * 16.0);
+          vec3 prismEdge = mix(uColor, vec3(0.68, 0.82, 1.0), f * 0.45);
+          vec3 col = mix(prismEdge, vec3(1.0, 0.99, 0.96), clamp(spine * 1.15 * (1.0 - f * 0.45), 0.0, 1.0));
+          float alpha = (spine * 0.95 + glow * 0.45) * along * shimmer * uOpacity;
+          if (alpha < 0.004) discard;
+          gl_FragColor = vec4(col * (1.28 + spine * 0.72), clamp(alpha, 0.0, 1.0));
+        }
+      `,
       transparent: true,
-      opacity: 0.92,
       blending: THREE.AdditiveBlending,
       depthWrite: false,
+      side: THREE.DoubleSide,
     });
-    const trailLine = new THREE.Line(trailGeo, trailMat);
-    trailLine.frustumCulled = false;
-    trailLine.renderOrder = 13;
+    const trailRibbon = new THREE.Mesh(trailGeo, trailMat);
+    trailRibbon.frustumCulled = false;
+    trailRibbon.renderOrder = 13;
 
-    // 彗尾散落微星尘（72 颗/彗星）
-    const wakeCount = 72;
+    // 彗尾散落微星尘（120 颗/彗星）
+    const wakeCount = 120;
     const wakePos = new Float32Array(wakeCount * 3);
     const wakeSeed = new Float32Array(wakeCount * 3);
     const wakeGeo = new THREE.BufferGeometry();
@@ -114,7 +166,7 @@ export function createWishComet({ starTex, glintTex, streakTex }) {
     wakePoints.frustumCulled = false;
     wakePoints.renderOrder = 13;
 
-    slotGroup.add(trailLine, wakePoints, headCore, headGlint);
+    slotGroup.add(trailRibbon, wakePoints, headCore, headGlint);
     group.add(slotGroup);
 
     return {
@@ -124,7 +176,7 @@ export function createWishComet({ starTex, glintTex, streakTex }) {
       headGlintMat,
       trailGeo,
       trailPos,
-      trailCol,
+      trailMat,
       wakeGeo,
       wakePos,
       wakeSeed,
@@ -167,10 +219,13 @@ export function createWishComet({ starTex, glintTex, streakTex }) {
       void main() {
         if (uOpacity <= 0.004) discard;
         float r = length(vPos);
+        float a = atan(vPos.y, vPos.x);
         float d = (r - 0.55) / 0.10;
-        float env = exp(-d * d * 4.5);
-        vec3 col = mix(uColor, vec3(1.0), env * 0.65);
-        gl_FragColor = vec4(col * 1.4, env * uOpacity);
+        float core = exp(-d * d * 16.0);
+        float aura = exp(-d * d * 4.5) * 0.34;
+        float sparkle = 0.88 + 0.12 * sin(a * 6.0);
+        vec3 col = mix(uColor, vec3(1.0), core * 0.78);
+        gl_FragColor = vec4(col * 1.38, (core + aura) * sparkle * uOpacity);
       }
     `,
     transparent: true,
@@ -291,15 +346,19 @@ export function createWishComet({ starTex, glintTex, streakTex }) {
 
     slot.p0.copy(startPos);
     const sideSign = startPos.x >= 0 ? 1 : -1;
-    slot.p1.set(startPos.x * 0.92 + sideSign * 1.4, Math.max(startPos.y + 1.8, 3.6), startPos.z + 1.6);
-    slot.p2.set(sideSign * 1.1, 7.65, 1.35);
+    slot.p1.set(startPos.x * 0.92 + sideSign * 1.4, Math.max(startPos.y + 1.8, 3.8), startPos.z + 1.6);
+    slot.p2.set(sideSign * 1.15, 8.15, 1.35);
     slot.p3.copy(ORB_TARGET);
 
-    // 初始化尾迹全部在起点
+    // 初始化体积丝带全部在起点
     for (let i = 0; i <= TRAIL_SEGS; i++) {
-      slot.trailPos[i * 3] = startPos.x;
-      slot.trailPos[i * 3 + 1] = startPos.y;
-      slot.trailPos[i * 3 + 2] = startPos.z;
+      const o = i * 6;
+      slot.trailPos[o] = startPos.x;
+      slot.trailPos[o + 1] = startPos.y;
+      slot.trailPos[o + 2] = startPos.z;
+      slot.trailPos[o + 3] = startPos.x;
+      slot.trailPos[o + 4] = startPos.y;
+      slot.trailPos[o + 5] = startPos.z;
     }
     for (let i = 0; i < slot.wakeCount; i++) {
       slot.wakeSeed[i * 3] = 0.45 + Math.random() * 1.25;
@@ -308,6 +367,7 @@ export function createWishComet({ starTex, glintTex, streakTex }) {
     }
     slot.group.visible = true;
     slot.headGlintMat.color.copy(tintColor);
+    slot.trailMat.uniforms.uColor.value.copy(tintColor);
     slot.wakeMat.uniforms.uColor.value.copy(tintColor);
   }
 
@@ -347,8 +407,14 @@ export function createWishComet({ starTex, glintTex, streakTex }) {
   }
 
   const tmpPos = new THREE.Vector3();
+  const tmpNext = new THREE.Vector3();
+  const tmpTan = new THREE.Vector3();
+  const tmpToCam = new THREE.Vector3();
+  const tmpSide = new THREE.Vector3();
+  const camFallback = new THREE.Vector3(0, 2, 10);
 
   function update(dt, t, camera) {
+    const camPos = camera ? camera.position : camFallback;
     // 1. 更新飞行中的许愿彗星
     for (const c of activeComets) {
       if (!c.active) continue;
@@ -364,25 +430,39 @@ export function createWishComet({ starTex, glintTex, streakTex }) {
       const fadeHead = u < 0.92 ? 1.0 : (1.0 - u) / 0.08;
       c.headCore.material.opacity = fadeHead;
       c.headGlintMat.opacity = fadeHead * (0.85 + 0.15 * Math.sin(t * 28.0));
-      c.headGlint.scale.setScalar((1.05 + 0.25 * Math.sin(t * 24.0)) * (0.7 + fadeHead * 0.45));
+      c.headGlint.scale.setScalar((1.28 + 0.28 * Math.sin(t * 24.0)) * (0.7 + fadeHead * 0.45));
 
-      // 更新丝滑彗尾采样
-      const tailSpan = 0.26;
+      // 更新面向相机的 3D 体积锥形发光彗尾丝带
+      const tailSpan = 0.30;
       for (let i = 0; i <= TRAIL_SEGS; i++) {
         const f = i / TRAIL_SEGS;
         const sampleU = clamp(eased - f * tailSpan, 0, 1);
+        const sampleU2 = clamp(sampleU - 0.008, 0, 1);
         evalCubic(c.p0, c.p1, c.p2, c.p3, sampleU, tmpPos);
-        c.trailPos[i * 3] = tmpPos.x;
-        c.trailPos[i * 3 + 1] = tmpPos.y;
-        c.trailPos[i * 3 + 2] = tmpPos.z;
+        evalCubic(c.p0, c.p1, c.p2, c.p3, sampleU2, tmpNext);
+        tmpTan.subVectors(tmpPos, tmpNext);
+        if (tmpTan.lengthSq() < 1e-6) {
+          tmpTan.subVectors(c.p3, c.p0);
+        }
+        tmpTan.normalize();
+        tmpToCam.subVectors(camPos, tmpPos).normalize();
+        tmpSide.crossVectors(tmpTan, tmpToCam);
+        if (tmpSide.lengthSq() < 1e-6) tmpSide.set(0, 1, 0);
+        else tmpSide.normalize();
 
-        const w = Math.pow(1.0 - f, 1.8) * fadeHead;
-        c.trailCol[i * 3] = lerp(tintColor.r, 1.0, 1.0 - f) * w;
-        c.trailCol[i * 3 + 1] = lerp(tintColor.g, 1.0, 1.0 - f) * w;
-        c.trailCol[i * 3 + 2] = lerp(tintColor.b, 1.0, 1.0 - f) * w;
+        // 彗头 0.22u 炽光宽幅 -> 彗尾优雅渐细至 0.015u 针尖
+        const halfW = lerp(0.22, 0.014, Math.pow(f, 0.72)) * (0.35 + 0.65 * fadeHead);
+        const o = i * 6;
+        c.trailPos[o] = tmpPos.x - tmpSide.x * halfW;
+        c.trailPos[o + 1] = tmpPos.y - tmpSide.y * halfW;
+        c.trailPos[o + 2] = tmpPos.z - tmpSide.z * halfW;
+        c.trailPos[o + 3] = tmpPos.x + tmpSide.x * halfW;
+        c.trailPos[o + 4] = tmpPos.y + tmpSide.y * halfW;
+        c.trailPos[o + 5] = tmpPos.z + tmpSide.z * halfW;
       }
       c.trailGeo.attributes.position.needsUpdate = true;
-      c.trailGeo.attributes.color.needsUpdate = true;
+      c.trailMat.uniforms.uTime.value = t;
+      c.trailMat.uniforms.uOpacity.value = fadeHead * 0.96;
 
       // 更新尾迹微星尘
       for (let i = 0; i < c.wakeCount; i++) {

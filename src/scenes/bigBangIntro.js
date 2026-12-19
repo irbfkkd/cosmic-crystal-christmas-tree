@@ -52,8 +52,8 @@ export function createBigBangIntro({ starTex, streakTex }) {
   splitNeedle.renderOrder = 10;
   group.add(splitNeedle);
 
-  // ===== 2. 程序化分叉紫白电弧闪电球（00:01.25 ~ 00:02.45，精准复刻 shot_6 & shot_7！） =====
-  // 28 条带二级分支的锯齿电弧线，每帧随时间微幅重算高频闪烁，模拟真实高压等离子放电！
+  // ===== 2. 电影级体积发光等离子分叉电弧球（00:01.25 ~ 00:02.45，彻底淘汰 1px 细铁丝线！） =====
+  // 每段电弧构建面向镜头的锥形体积发光丝带（炽白高压电芯 + 紫青等离子电晕），质感媲美 IMAX 特效！
   const boltGroup = new THREE.Group();
   group.add(boltGroup);
 
@@ -61,39 +61,97 @@ export function createBigBangIntro({ starTex, streakTex }) {
   const mainBoltCount = 26;
   for (let i = 0; i < mainBoltCount; i++) {
     const baseAngle = (i / mainBoltCount) * Math.PI * 2 + (rand() - 0.5) * 0.22;
-    const lenMul = 0.65 + rand() * 0.65;
-    const isHero = i % 4 === 0;
-    const zTilt = (rand() - 0.5) * 0.6;
+    const lenMul = 0.68 + rand() * 0.68;
+    const isHero = i % 3 === 0;
+    const zTilt = (rand() - 0.5) * 0.55;
     boltConfigs.push({
       baseAngle,
-      lenMul: isHero ? lenMul * 1.38 : lenMul,
+      lenMul: isHero ? lenMul * 1.40 : lenMul,
+      isHero,
       zTilt,
       seed: rand() * 100.0,
-      hasBranch: rand() < 0.72,
+      hasBranch: rand() < 0.78,
       branchSide: rand() < 0.5 ? 1 : -1,
-      branchAt: 0.42 + rand() * 0.28,
+      branchAt: 0.38 + rand() * 0.30,
     });
   }
 
-  // 每条主电弧 10 段 + 二级分叉 5 段 = 最多 15 段 = 30 顶点
-  const maxSegs = mainBoltCount * 15;
-  const boltPositions = new Float32Array(maxSegs * 2 * 3);
-  const boltColors = new Float32Array(maxSegs * 2 * 3);
-  const boltGeo = new THREE.BufferGeometry();
-  boltGeo.setAttribute('position', new THREE.BufferAttribute(boltPositions, 3));
-  boltGeo.setAttribute('color', new THREE.BufferAttribute(boltColors, 3));
+  // 每条主电弧 9 段 + 二级分叉 4 段 = 最多 13 段，每段 4 顶点 + 2 三角面（6 索引）
+  const maxSegs = mainBoltCount * 14;
+  const boltPositions = new Float32Array(maxSegs * 4 * 3);
+  const boltUvs = new Float32Array(maxSegs * 4 * 2); // u: 沿段渐隐亮度, v: 垂直于电弧截面 [-1..1] 映射到 [0..1]
+  const boltIndices = new Uint32Array(maxSegs * 6);
+  for (let s = 0; s < maxSegs; s++) {
+    const v = s * 4;
+    const o = s * 6;
+    boltIndices[o] = v;
+    boltIndices[o + 1] = v + 1;
+    boltIndices[o + 2] = v + 2;
+    boltIndices[o + 3] = v + 1;
+    boltIndices[o + 4] = v + 3;
+    boltIndices[o + 5] = v + 2;
+  }
 
-  const boltMat = new THREE.LineBasicMaterial({
-    vertexColors: true,
+  const boltGeo = new THREE.BufferGeometry();
+  boltGeo.setIndex(new THREE.BufferAttribute(boltIndices, 1));
+  boltGeo.setAttribute('position', new THREE.BufferAttribute(boltPositions, 3));
+  boltGeo.setAttribute('uv', new THREE.BufferAttribute(boltUvs, 2));
+
+  const boltMat = new THREE.ShaderMaterial({
+    uniforms: {
+      uOpacity: { value: 0 },
+    },
+    vertexShader: /* glsl */ `
+      varying vec2 vUv;
+      void main() {
+        vUv = uv;
+        gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0);
+      }
+    `,
+    fragmentShader: /* glsl */ `
+      uniform float uOpacity;
+      varying vec2 vUv;
+      void main() {
+        if (uOpacity <= 0.004) discard;
+        float crossD = abs(vUv.y - 0.5) * 2.0;
+        float core = exp(-crossD * crossD * 28.0);
+        float aura = exp(-crossD * crossD * 4.5);
+        float energy = clamp(vUv.x, 0.0, 1.0);
+        vec3 plasmaCol = mix(vec3(0.46, 0.38, 1.0), vec3(0.76, 0.88, 1.0), aura * 0.72);
+        vec3 col = mix(plasmaCol, vec3(1.0, 0.99, 1.0), clamp(core * 1.15, 0.0, 1.0));
+        float alpha = (core * 1.0 + aura * 0.42) * energy * uOpacity;
+        if (alpha < 0.004) discard;
+        gl_FragColor = vec4(col * (1.25 + core * 0.75), clamp(alpha, 0.0, 1.0));
+      }
+    `,
+    transparent: true,
+    blending: THREE.AdditiveBlending,
+    depthWrite: false,
+    side: THREE.DoubleSide,
+  });
+  const boltLines = new THREE.Mesh(boltGeo, boltMat);
+  boltLines.frustumCulled = false;
+  boltLines.renderOrder = 11;
+  boltGroup.add(boltLines);
+
+  // 电弧末梢跳跃的 56 颗高压等离子星火微粒
+  const sparkCount = 56;
+  const sparkPos = new Float32Array(sparkCount * 3);
+  const sparkGeo = new THREE.BufferGeometry();
+  sparkGeo.setAttribute('position', new THREE.BufferAttribute(sparkPos, 3));
+  const sparkMat = new THREE.PointsMaterial({
+    map: starTex,
+    color: new THREE.Color('#ddd6fe'),
+    size: 0.14,
     transparent: true,
     opacity: 0,
     blending: THREE.AdditiveBlending,
     depthWrite: false,
   });
-  const boltLines = new THREE.LineSegments(boltGeo, boltMat);
-  boltLines.frustumCulled = false;
-  boltLines.renderOrder = 11;
-  boltGroup.add(boltLines);
+  const plasmaSparks = new THREE.Points(sparkGeo, sparkMat);
+  plasmaSparks.frustumCulled = false;
+  plasmaSparks.renderOrder = 12;
+  boltGroup.add(plasmaSparks);
 
   // 辅助外晕紫色等离子电弧薄雾片（增强闪电周边的紫罗兰辉光）
   const plasmaGlowGeo = new THREE.PlaneGeometry(4.2, 4.2);
@@ -208,28 +266,32 @@ export function createBigBangIntro({ starTex, streakTex }) {
         float a = atan(p.y, p.x);
         vec2 dir = vec2(cos(a), sin(a));
 
-        // 1:1 复刻 shot_8 标志性的「高密径向细毛刺放射球体 + 紫白锯齿边缘 + 纯黑外场零圆盘灰边」！
-        float targetR = mix(0.14, 0.60, uProgress);
-        float wobble = (noise(dir * 5.0 + uTime * 3.0) - 0.5) * 0.075;
+        // 1:1 复刻 shot_8 标志性的「高密径向细毛刺放射球体 + 有机针刺破边 + 炽蓝紫电离内冕」！
+        float targetR = mix(0.14, 0.56, uProgress);
+        float wobble =
+          (noise(dir * 5.0 + uTime * 3.0) - 0.5) * 0.095 +
+          (noise(dir * 13.0 - uTime * 5.0) - 0.5) * 0.055;
         float rEdge = targetR + wobble;
 
-        // 极高密度径向针状光线纹理
-        float rays1 = 0.5 + 0.5 * sin(a * 72.0 + noise(dir * 14.0) * 6.0);
-        float rays2 = 0.5 + 0.5 * sin(a * 148.0 - noise(dir * 24.0) * 5.0);
-        float hairy = mix(0.32, 1.0, pow(rays1, 2.2) * 0.65 + pow(rays2, 2.6) * 0.55);
+        // 极高密度长短错落径向针状光芒
+        float rays1 = 0.5 + 0.5 * sin(a * 64.0 + noise(dir * 14.0) * 6.5);
+        float rays2 = 0.5 + 0.5 * sin(a * 142.0 - noise(dir * 26.0) * 5.5);
+        float spikes = pow(rays1, 3.2) * 0.72 + pow(rays2, 3.4) * 0.56;
+        float hairy = mix(0.28, 1.0, spikes);
+        float outerSpikes = exp(-pow(max(r - rEdge * 0.82, 0.0) / max(rEdge * (0.28 + spikes * 0.24), 0.04), 2.0)) * spikes;
 
-        float interior = 1.0 - smoothstep(rEdge * 0.30, rEdge * 1.02, r);
-        float hotCore = exp(-pow(r / max(rEdge * 0.52, 0.05), 2.0));
-        float shockRim = exp(-pow((r - rEdge * 0.88) / max(rEdge * 0.14, 0.02), 2.0)) * hairy;
-        float outerFade = smoothstep(0.85, 0.45, r);
+        float interior = 1.0 - smoothstep(rEdge * 0.28, rEdge * 1.02, r);
+        float hotCore = exp(-pow(r / max(rEdge * 0.48, 0.05), 2.0));
+        float shockRim = exp(-pow((r - rEdge * 0.86) / max(rEdge * 0.14, 0.02), 2.0)) * hairy;
+        float outerFade = smoothstep(0.88, 0.42, r);
 
-        vec3 lavRim = vec3(0.68, 0.62, 1.0);
-        vec3 warmWhite = vec3(1.0, 0.97, 0.96);
-        vec3 col = mix(lavRim, warmWhite, clamp(hotCore * 1.15 + interior * 0.45, 0.0, 1.0));
+        vec3 electricIndigo = vec3(0.50, 0.54, 1.0);
+        vec3 warmWhite = vec3(1.0, 0.98, 0.98);
+        vec3 col = mix(electricIndigo, warmWhite, clamp(hotCore * 1.2 + interior * 0.52, 0.0, 1.0));
 
-        float alpha = (hotCore * 0.94 + interior * hairy * 0.68 + shockRim * 0.96) * outerFade * uOpacity;
+        float alpha = (hotCore * 0.96 + interior * hairy * 0.64 + shockRim * 0.88 + outerSpikes * 0.68) * outerFade * uOpacity;
         if (alpha < 0.004) discard;
-        gl_FragColor = vec4(col * (1.02 + hotCore * 0.35), clamp(alpha, 0.0, 1.0));
+        gl_FragColor = vec4(col * (1.05 + hotCore * 0.35), clamp(alpha, 0.0, 1.0));
       }
     `,
     transparent: true,
@@ -360,10 +422,46 @@ export function createBigBangIntro({ starTex, streakTex }) {
     return (s - Math.floor(s)) * 2.0 - 1.0;
   }
 
+  function pushBoltQuad(cursor, x0, y0, z0, x1, y1, z1, w0, w1, e0, e1) {
+    let dx = x1 - x0;
+    let dy = y1 - y0;
+    const len = Math.hypot(dx, dy) || 0.0001;
+    const nx = -dy / len;
+    const ny = dx / len;
+
+    const pOff = cursor * 12;
+    boltPositions[pOff] = x0 - nx * w0;
+    boltPositions[pOff + 1] = y0 - ny * w0;
+    boltPositions[pOff + 2] = z0;
+
+    boltPositions[pOff + 3] = x0 + nx * w0;
+    boltPositions[pOff + 4] = y0 + ny * w0;
+    boltPositions[pOff + 5] = z0;
+
+    boltPositions[pOff + 6] = x1 - nx * w1;
+    boltPositions[pOff + 7] = y1 - ny * w1;
+    boltPositions[pOff + 8] = z1;
+
+    boltPositions[pOff + 9] = x1 + nx * w1;
+    boltPositions[pOff + 10] = y1 + ny * w1;
+    boltPositions[pOff + 11] = z1;
+
+    const uOff = cursor * 8;
+    boltUvs[uOff] = e0;
+    boltUvs[uOff + 1] = 0.0;
+    boltUvs[uOff + 2] = e0;
+    boltUvs[uOff + 3] = 1.0;
+    boltUvs[uOff + 4] = e1;
+    boltUvs[uOff + 5] = 0.0;
+    boltUvs[uOff + 6] = e1;
+    boltUvs[uOff + 7] = 1.0;
+  }
+
   function updateLightningGeometry(t, radius) {
-    // 每秒约 24 次高频跳变模拟真实高压电弧闪烁
+    // 每秒约 24 次高频跳变模拟真实高压等离子电弧闪烁
     const tick = Math.floor(t * 24.0);
     let cursor = 0;
+    let sparkIdx = 0;
 
     for (let i = 0; i < mainBoltCount; i++) {
       const cfg = boltConfigs[i];
@@ -373,6 +471,7 @@ export function createBigBangIntro({ starTex, streakTex }) {
       const px = -dy;
       const py = dx;
       const totalLen = radius * cfg.lenMul * (0.78 + 0.36 * (0.5 + 0.5 * pseudoNoise(cfg.seed + tick * 0.7)));
+      const baseHalfW = (cfg.isHero ? 0.044 : 0.028) * lerp(0.65, 1.15, clamp(radius / 1.5, 0, 1));
 
       const segs = 9;
       let prevX = 0;
@@ -383,33 +482,21 @@ export function createBigBangIntro({ starTex, streakTex }) {
       let branchOriginZ = 0;
 
       for (let s = 1; s <= segs; s++) {
-        const u = s / segs;
-        const jagAmp = totalLen * 0.13 * Math.sin(u * Math.PI);
+        const u0 = (s - 1) / segs;
+        const u1 = s / segs;
+        const jagAmp = totalLen * 0.135 * Math.sin(u1 * Math.PI);
         const jag = pseudoNoise(cfg.seed + s * 3.7 + tick * 1.9) * jagAmp;
-        const nx = dx * totalLen * u + px * jag;
-        const ny = dy * totalLen * u + py * jag;
-        const nz = cfg.zTilt * totalLen * u * 0.35;
+        const nx = dx * totalLen * u1 + px * jag;
+        const ny = dy * totalLen * u1 + py * jag;
+        const nz = cfg.zTilt * totalLen * u1 * 0.35;
 
-        const fade0 = 1.0 - (s - 1) / segs * 0.65;
-        const fade1 = 1.0 - u * 0.78;
-        const baseIdx = cursor * 6;
-        boltPositions[baseIdx] = prevX;
-        boltPositions[baseIdx + 1] = prevY;
-        boltPositions[baseIdx + 2] = prevZ;
-        boltPositions[baseIdx + 3] = nx;
-        boltPositions[baseIdx + 4] = ny;
-        boltPositions[baseIdx + 5] = nz;
+        const w0 = lerp(baseHalfW, 0.006, Math.pow(u0, 0.85));
+        const w1 = lerp(baseHalfW, 0.005, Math.pow(u1, 0.85));
+        const e0 = 1.0 - u0 * 0.55;
+        const e1 = 1.0 - u1 * 0.82;
+        pushBoltQuad(cursor++, prevX, prevY, prevZ, nx, ny, nz, w0, w1, e0, e1);
 
-        // 核心雪白 -> 末端电光淡紫
-        boltColors[baseIdx] = lerp(0.75, 1.0, fade0);
-        boltColors[baseIdx + 1] = lerp(0.68, 0.98, fade0);
-        boltColors[baseIdx + 2] = 1.0;
-        boltColors[baseIdx + 3] = lerp(0.65, 1.0, fade1);
-        boltColors[baseIdx + 4] = lerp(0.55, 0.95, fade1);
-        boltColors[baseIdx + 5] = 1.0;
-        cursor++;
-
-        if (cfg.hasBranch && Math.abs(u - cfg.branchAt) < 0.08) {
+        if (cfg.hasBranch && Math.abs(u1 - cfg.branchAt) < 0.08) {
           branchOriginX = nx;
           branchOriginY = ny;
           branchOriginZ = nz;
@@ -419,48 +506,62 @@ export function createBigBangIntro({ starTex, streakTex }) {
         prevZ = nz;
       }
 
+      if (sparkIdx < sparkCount) {
+        sparkPos[sparkIdx * 3] = prevX + pseudoNoise(cfg.seed + tick * 2.1) * 0.10;
+        sparkPos[sparkIdx * 3 + 1] = prevY + pseudoNoise(cfg.seed + tick * 3.3) * 0.10;
+        sparkPos[sparkIdx * 3 + 2] = prevZ;
+        sparkIdx++;
+      }
+
       if (cfg.hasBranch) {
-        const bAngle = angle + cfg.branchSide * (0.45 + 0.25 * Math.abs(pseudoNoise(cfg.seed + tick)));
+        const bAngle = angle + cfg.branchSide * (0.44 + 0.26 * Math.abs(pseudoNoise(cfg.seed + tick)));
         const bdx = Math.cos(bAngle);
         const bdy = Math.sin(bAngle);
         const bpx = -bdy;
         const bpy = bdx;
-        const bLen = totalLen * 0.42;
+        const bLen = totalLen * 0.44;
+        const bHalfW = baseHalfW * 0.58;
         let bx = branchOriginX;
         let by = branchOriginY;
         let bz = branchOriginZ;
         for (let bs = 1; bs <= 4; bs++) {
-          const bu = bs / 4;
+          const bu0 = (bs - 1) / 4;
+          const bu1 = bs / 4;
           const bjag = pseudoNoise(cfg.seed * 2.1 + bs * 5.3 + tick * 2.3) * bLen * 0.16;
-          const nbx = branchOriginX + bdx * bLen * bu + bpx * bjag;
-          const nby = branchOriginY + bdy * bLen * bu + bpy * bjag;
-          const nbz = branchOriginZ + cfg.zTilt * bLen * bu * 0.25;
-          const f0 = 0.72 * (1.0 - (bs - 1) * 0.2);
-          const f1 = 0.72 * (1.0 - bu * 0.85);
-          const baseIdx = cursor * 6;
-          boltPositions[baseIdx] = bx;
-          boltPositions[baseIdx + 1] = by;
-          boltPositions[baseIdx + 2] = bz;
-          boltPositions[baseIdx + 3] = nbx;
-          boltPositions[baseIdx + 4] = nby;
-          boltPositions[baseIdx + 5] = nbz;
-          boltColors[baseIdx] = 0.82 * f0;
-          boltColors[baseIdx + 1] = 0.74 * f0;
-          boltColors[baseIdx + 2] = 1.0 * f0;
-          boltColors[baseIdx + 3] = 0.70 * f1;
-          boltColors[baseIdx + 4] = 0.62 * f1;
-          boltColors[baseIdx + 5] = 1.0 * f1;
-          cursor++;
+          const nbx = branchOriginX + bdx * bLen * bu1 + bpx * bjag;
+          const nby = branchOriginY + bdy * bLen * bu1 + bpy * bjag;
+          const nbz = branchOriginZ + cfg.zTilt * bLen * bu1 * 0.25;
+          const bw0 = lerp(bHalfW, 0.004, bu0);
+          const bw1 = lerp(bHalfW, 0.003, bu1);
+          const be0 = 0.78 * (1.0 - bu0 * 0.45);
+          const be1 = 0.78 * (1.0 - bu1 * 0.88);
+          pushBoltQuad(cursor++, bx, by, bz, nbx, nby, nbz, bw0, bw1, be0, be1);
           bx = nbx;
           by = nby;
           bz = nbz;
         }
+        if (sparkIdx < sparkCount) {
+          sparkPos[sparkIdx * 3] = bx;
+          sparkPos[sparkIdx * 3 + 1] = by;
+          sparkPos[sparkIdx * 3 + 2] = bz;
+          sparkIdx++;
+        }
       }
     }
 
-    boltGeo.setDrawRange(0, cursor * 2);
+    while (sparkIdx < sparkCount) {
+      const a = pseudoNoise(sparkIdx * 4.7 + tick) * Math.PI;
+      const r = radius * (0.45 + 0.7 * Math.abs(pseudoNoise(sparkIdx * 8.1 + tick)));
+      sparkPos[sparkIdx * 3] = Math.cos(a) * r;
+      sparkPos[sparkIdx * 3 + 1] = Math.sin(a) * r;
+      sparkPos[sparkIdx * 3 + 2] = 0;
+      sparkIdx++;
+    }
+
+    boltGeo.setDrawRange(0, cursor * 6);
     boltGeo.attributes.position.needsUpdate = true;
-    boltGeo.attributes.color.needsUpdate = true;
+    boltGeo.attributes.uv.needsUpdate = true;
+    sparkGeo.attributes.position.needsUpdate = true;
   }
 
   function update(t) {
@@ -483,27 +584,29 @@ export function createBigBangIntro({ starTex, streakTex }) {
     seedAura.scale.set(seedSize * 2.8, seedSize * 2.8, 1);
     seedAuraMat.opacity = seedVis * 0.42;
 
-    // 水平撕裂虚空的细白变形光针（00:01.30 ~ 00:02.85）
+    // 水平撕裂虚空的细白变形光针（00:01.30 ~ 00:02.85，丝滑指数收细无生硬宽肩）
     const needleVis = smoothstep(1.22, 1.75, t) * (1.0 - smoothstep(2.60, 3.15, t));
     splitNeedle.visible = needleVis > 0.003;
     if (splitNeedle.visible) {
-      const w = lerp(2.2, 16.5, smoothstep(1.25, 2.55, t));
-      const h = lerp(0.18, 0.55, smoothstep(1.9, 2.55, t));
+      const w = lerp(2.4, 17.5, smoothstep(1.25, 2.55, t));
+      const h = lerp(0.14, 0.34, smoothstep(1.9, 2.55, t));
       splitNeedle.scale.set(w, h, 1);
-      splitNeedleMat.opacity = needleVis * 0.95;
+      splitNeedleMat.opacity = needleVis * 0.92;
     }
 
-    // 2. 00:01.20 ~ 00:02.45 紫白分叉电弧闪电球（精准复刻 shot_6 & shot_7！）
+    // 2. 00:01.20 ~ 00:02.45 体积发光等离子分叉电弧闪电球（精准复刻 shot_6 & shot_7 并全面升维！）
     const boltVis = smoothstep(1.18, 1.55, t) * (1.0 - smoothstep(2.20, 2.55, t));
     boltLines.visible = boltVis > 0.004;
+    plasmaSparks.visible = boltVis > 0.004;
     plasmaGlowMesh.visible = boltVis > 0.004;
     if (boltLines.visible) {
-      const boltRadius = lerp(0.32, 1.52, smoothstep(1.20, 2.25, t));
+      const boltRadius = lerp(0.32, 1.56, smoothstep(1.20, 2.25, t));
       updateLightningGeometry(t, boltRadius);
-      boltMat.opacity = boltVis * 0.95;
+      boltMat.uniforms.uOpacity.value = boltVis * 0.96;
+      sparkMat.opacity = boltVis * 0.85;
 
       plasmaGlowMat.uniforms.uTime.value = t;
-      plasmaGlowMat.uniforms.uOpacity.value = boltVis * 0.88;
+      plasmaGlowMat.uniforms.uOpacity.value = boltVis * 0.86;
       plasmaGlowMat.uniforms.uRadius.value = lerp(0.18, 0.62, smoothstep(1.20, 2.25, t));
     }
 

@@ -110,10 +110,12 @@ export function createAnamorphicStreakTexture(width = 512, height = 128) {
     const ny = (y / (height - 1) - 0.5) * 2.0;
     for (let x = 0; x < width; x++) {
       const nx = (x / (width - 1) - 0.5) * 2.0;
-      const needle = Math.exp(-Math.pow(ny * 22.0, 2.0)) * Math.exp(-Math.pow(nx * 1.35, 2.0));
-      const silkAura = Math.exp(-Math.pow(ny * 6.0, 2.0)) * Math.exp(-Math.pow(nx * 2.5, 2.0)) * 0.52;
-      const softHalo = Math.exp(-Math.pow(ny * 2.8, 2.0)) * Math.exp(-Math.pow(nx * 3.8, 2.0)) * 0.24;
-      const win = Math.pow(Math.max(0, 1.0 - nx * nx), 1.4) * Math.pow(Math.max(0, 1.0 - ny * ny), 1.4);
+      // 指数丝滑渐细光学光刃（彻底消除中心左右突兀加粗的矩形肩部！）
+      const ax = Math.abs(nx);
+      const needle = Math.exp(-Math.pow(ny * 26.0, 2.0)) * Math.exp(-ax * 2.15);
+      const silkAura = Math.exp(-Math.pow(ny * 7.5, 2.0)) * Math.exp(-ax * 3.4) * 0.44;
+      const softHalo = Math.exp(-Math.pow(ny * 3.2, 2.0)) * Math.exp(-Math.pow(nx * 3.2, 2.0)) * 0.22;
+      const win = Math.pow(Math.max(0, 1.0 - nx * nx), 1.5) * Math.pow(Math.max(0, 1.0 - ny * ny), 1.4);
 
       const val = Math.min(1.0, (needle + silkAura + softHalo) * win);
       const idx = (y * width + x) * 4;
@@ -131,68 +133,58 @@ export function createAnamorphicStreakTexture(width = 512, height = 128) {
 }
 
 /**
- * 1:1 复刻原片 00:10 (step_45_shot_1) 树顶天球四周的「丝滑细长 360° 金白太阳神光」
+ * 连续极坐标光学衍射 360° 丝雾星芒贴图（彻底告别生硬纸片三角尖刺，还原原片丝滑通透的电影神光！）
  */
 export function createSunburstTexture(size = 512) {
   const canvas = document.createElement('canvas');
   canvas.width = size;
   canvas.height = size;
   const ctx = canvas.getContext('2d');
+  const img = ctx.createImageData(size, size);
+  const data = img.data;
   const half = size / 2;
 
-  const core = ctx.createRadialGradient(half, half, 0, half, half, half * 0.36);
-  core.addColorStop(0.0, 'rgba(255, 255, 255, 0.78)');
-  core.addColorStop(0.28, 'rgba(255, 248, 232, 0.30)');
-  core.addColorStop(0.72, 'rgba(255, 235, 200, 0.05)');
-  core.addColorStop(1.0, 'rgba(255, 255, 255, 0.0)');
-  ctx.fillStyle = core;
-  ctx.fillRect(0, 0, size, size);
+  for (let y = 0; y < size; y++) {
+    const dy = (y - half + 0.5) / half;
+    for (let x = 0; x < size; x++) {
+      const dx = (x - half + 0.5) / half;
+      const r = Math.hypot(dx, dy);
+      if (r >= 1.0) continue;
 
-  ctx.globalCompositeOperation = 'lighter';
-  const rayCount = 72;
-  for (let i = 0; i < rayCount; i++) {
-    const angle = (i / rayCount) * Math.PI * 2;
-    const isCardinal = i % 12 === 0;
-    const isMajor = i % 3 === 0;
-    const len = half * (isCardinal ? 0.96 : isMajor ? 0.80 : 0.44 + ((i * 7) % 6) * 0.055);
-    const halfW = size * (isCardinal ? 0.015 : isMajor ? 0.010 : 0.006);
-    const alpha = isCardinal ? 0.42 : isMajor ? 0.26 : 0.13;
+      const a = Math.atan2(dy, dx);
+      // 多频率平滑角向光学衍射谐波：数百道自然强弱交错的丝雾羽化神光，零锐利多边形三角边缘！
+      const h1 = 0.5 + 0.5 * Math.cos(a * 12.0 + 0.35);
+      const h2 = 0.5 + 0.5 * Math.cos(a * 28.0 - 0.80);
+      const h3 = 0.5 + 0.5 * Math.cos(a * 46.0 + 1.45);
+      const h4 = 0.5 + 0.5 * Math.cos(a * 84.0 - 0.42);
+      const h5 = 0.5 + 0.5 * Math.cos(a * 5.0 + 0.90);
 
-    ctx.save();
-    ctx.translate(half, half);
-    ctx.rotate(angle);
+      const rays =
+        Math.pow(h1, 5.5) * 0.36 +
+        Math.pow(h2, 6.5) * 0.30 +
+        Math.pow(h3, 7.5) * 0.22 +
+        Math.pow(h4, 8.0) * 0.14 +
+        Math.pow(h1 * h5, 3.0) * 0.22;
 
-    // 外柔光射线（近景特写下绝无生硬像素锐边！）
-    const gSoft = ctx.createLinearGradient(0, 0, len, 0);
-    gSoft.addColorStop(0.0, `rgba(255, 248, 228, ${alpha * 0.45})`);
-    gSoft.addColorStop(0.35, `rgba(255, 240, 205, ${alpha * 0.22})`);
-    gSoft.addColorStop(0.85, 'rgba(255, 240, 210, 0.0)');
-    gSoft.addColorStop(1.0, 'rgba(255, 255, 255, 0.0)');
-    ctx.fillStyle = gSoft;
-    ctx.beginPath();
-    ctx.moveTo(0, -halfW * 2.1);
-    ctx.lineTo(len, 0);
-    ctx.lineTo(0, halfW * 2.1);
-    ctx.closePath();
-    ctx.fill();
+      // 丝滑指数径向衰减 + 外缘 100% 归零羽化窗口（彻底消除暗黑星空下任何微弱圆盘边界！）
+      const edgeZero = Math.pow(Math.max(0.0, 1.0 - r), 1.85);
+      const radialEnv = Math.exp(-r * 3.15) * edgeZero;
+      const softCore = Math.exp(-r * r * 16.0) * 0.62 * edgeZero;
+      const atmosphericHalo = Math.exp(-r * r * 5.2) * 0.14 * edgeZero;
 
-    const g = ctx.createLinearGradient(0, 0, len, 0);
-    g.addColorStop(0.0, `rgba(255, 255, 255, ${alpha})`);
-    g.addColorStop(0.25, `rgba(255, 250, 236, ${alpha * 0.52})`);
-    g.addColorStop(0.65, `rgba(255, 240, 210, ${alpha * 0.12})`);
-    g.addColorStop(0.95, 'rgba(255, 255, 255, 0.0)');
-    g.addColorStop(1.0, 'rgba(255, 255, 255, 0.0)');
+      // 核心偏冰白钻石高光，外射线带极淡柔和香槟冷光
+      const intensity = Math.min(1.0, softCore + atmosphericHalo + rays * radialEnv * 1.48);
+      const warmMix = Math.min(1.0, r * 0.65);
 
-    ctx.fillStyle = g;
-    ctx.beginPath();
-    ctx.moveTo(0, -halfW);
-    ctx.lineTo(len, 0);
-    ctx.lineTo(0, halfW);
-    ctx.closePath();
-    ctx.fill();
-    ctx.restore();
+      const idx = (y * size + x) * 4;
+      data[idx] = 255;
+      data[idx + 1] = Math.round(255 - warmMix * 10);
+      data[idx + 2] = Math.round(255 - warmMix * 20);
+      data[idx + 3] = Math.round(intensity * 255);
+    }
   }
 
+  ctx.putImageData(img, 0, 0);
   const tex = new THREE.CanvasTexture(canvas);
   tex.needsUpdate = true;
   return tex;

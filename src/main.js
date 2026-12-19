@@ -96,11 +96,12 @@ const CinemaLensShader = {
     varying vec2 vUv;
 
     vec3 spectralColor(float t) {
-      vec3 c1 = vec3(0.32, 0.24, 0.90);
-      vec3 c2 = vec3(0.16, 0.76, 0.94);
-      vec3 c3 = vec3(0.28, 0.90, 0.52);
-      vec3 c4 = vec3(0.98, 0.82, 0.24);
-      vec3 c5 = vec3(0.95, 0.28, 0.24);
+      // 高定光学水晶色散光谱（皇家宝蓝 -> 冰晶青 -> 钻白 -> 薰衣草紫 -> 玫瑰香槟，彻底淘汰泥泞暗绿棕圈！）
+      vec3 c1 = vec3(0.30, 0.34, 0.96);
+      vec3 c2 = vec3(0.32, 0.82, 1.00);
+      vec3 c3 = vec3(0.92, 0.95, 1.00);
+      vec3 c4 = vec3(0.76, 0.56, 0.98);
+      vec3 c5 = vec3(1.00, 0.78, 0.62);
       if (t < 0.25) return mix(c1, c2, t * 4.0);
       if (t < 0.50) return mix(c2, c3, (t - 0.25) * 4.0);
       if (t < 0.75) return mix(c3, c4, (t - 0.50) * 4.0);
@@ -120,34 +121,41 @@ const CinemaLensShader = {
       if (uLensHalo > 0.002) {
         vec2 metric = vec2(centered.x * uAspect, centered.y);
         float dist = length(metric);
-        float ringBand = (dist - 0.62) / 0.19;
-        if (ringBand > -0.15 && ringBand < 1.15) {
-          float env = exp(-pow((ringBand - 0.5) * 2.55, 2.0));
-          float sideMask = smoothstep(0.16, 0.54, abs(centered.x));
-          col += spectralColor(clamp(ringBand, 0.0, 1.0)) * env * sideMask * uLensHalo * 0.30;
+        float ringBand = (dist - 0.66) / 0.11;
+        if (ringBand > -0.2 && ringBand < 1.2) {
+          float env = exp(-pow((ringBand - 0.5) * 3.1, 2.0));
+          float innerSheen = exp(-pow((ringBand - 0.28) * 6.5, 2.0)) * 0.42;
+          float sideMask = smoothstep(0.18, 0.52, abs(centered.x));
+          col += spectralColor(clamp(ringBand, 0.0, 1.0)) * (env + innerSheen) * sideMask * uLensHalo * 0.24;
         }
       }
 
+      // 电影广角光学弧形双层冲击波光丝（自带镜头微曲弧度 + 锐利中心星丝 + 边缘自然消隐，绝非僵硬平直紫横条！）
+      float edgeAtten = 0.55 + 0.45 * exp(-centered.x * centered.x * 5.2);
+      float curveShift = centered.x * centered.x * 0.055;
+      float shimmerX = 0.86 + 0.14 * sin(centered.x * 24.0);
       if (uShockBandUpper > 0.002) {
-        float yUp = 0.50 + uShockBandOffset;
-        float coreUp = exp(-pow((vUv.y - yUp) * 30.0, 2.0));
-        float mistUp = exp(-pow((vUv.y - yUp) * 10.0, 2.0)) * 0.46;
-        col += vec3(0.72, 0.78, 0.99) * (coreUp + mistUp) * uShockBandUpper * 0.58;
+        float yUp = 0.50 + uShockBandOffset - curveShift;
+        float coreUp = exp(-pow((vUv.y - yUp) * 58.0, 2.0));
+        float mistUp = exp(-pow((vUv.y - yUp) * 18.0, 2.0)) * 0.34;
+        vec3 upCol = mix(vec3(0.66, 0.78, 1.0), vec3(1.0), coreUp * 0.72);
+        col += upCol * (coreUp * 0.92 + mistUp) * edgeAtten * shimmerX * uShockBandUpper * 0.54;
       }
       if (uShockBandLower > 0.002) {
-        float yDn = 0.50 - uShockBandOffset;
-        float coreDn = exp(-pow((vUv.y - yDn) * 26.0, 2.0));
-        float mistDn = exp(-pow((vUv.y - yDn) * 9.5, 2.0)) * 0.48;
-        col += vec3(0.75, 0.80, 1.0) * (coreDn + mistDn) * uShockBandLower * 0.64;
+        float yDn = 0.50 - uShockBandOffset + curveShift;
+        float coreDn = exp(-pow((vUv.y - yDn) * 52.0, 2.0));
+        float mistDn = exp(-pow((vUv.y - yDn) * 16.5, 2.0)) * 0.36;
+        vec3 dnCol = mix(vec3(0.70, 0.80, 1.0), vec3(1.0), coreDn * 0.72);
+        col += dnCol * (coreDn * 0.96 + mistDn) * edgeAtten * shimmerX * uShockBandLower * 0.58;
       }
 
       if (uCornerPrism > 0.002) {
-        vec2 cornerVec = vec2((vUv.x - 1.04) * uAspect, vUv.y - 0.86);
+        vec2 cornerVec = vec2((vUv.x - 1.05) * uAspect, vUv.y - 0.88);
         float cd = length(cornerVec);
-        float cBand = (cd - 0.17) / 0.07;
-        if (cBand > -0.1 && cBand < 1.1) {
-          float cEnv = exp(-pow((cBand - 0.5) * 2.6, 2.0));
-          col += spectralColor(1.0 - clamp(cBand, 0.0, 1.0)) * cEnv * uCornerPrism * 0.22;
+        float cBand = (cd - 0.16) / 0.045;
+        if (cBand > -0.15 && cBand < 1.15) {
+          float cEnv = exp(-pow((cBand - 0.5) * 3.2, 2.0));
+          col += spectralColor(1.0 - clamp(cBand, 0.0, 1.0)) * cEnv * uCornerPrism * 0.14;
         }
       }
 
@@ -246,11 +254,11 @@ const SPLINE_NODES = [
   { t: 7.65,  pos: [0.0,  1.05,  6.35], look: [0.0, 1.80, 0.0], roll:  0.00, fov: 51 },
   { t: 8.46,  pos: [0.0,  0.84,  4.32], look: [0.0, 3.45, 0.0], roll:  0.04, fov: 54 },
   { t: 9.65,  pos: [0.16, 1.18,  4.18], look: [0.0, 3.72, 0.0], roll:  0.03, fov: 52 },
-  { t: 10.52, pos: [0.0,  5.45,  3.25], look: [0.0, 6.18, 0.0], roll:  0.00, fov: 48 },
-  { t: 11.48, pos: [0.0,  6.06,  2.18], look: [0.0, 6.55, 0.0], roll:  0.00, fov: 48 },
-  { t: 12.10, pos: [0.0,  5.98,  2.58], look: [0.0, 6.48, 0.0], roll:  0.00, fov: 48 },
-  { t: 12.88, pos: [0.0,  4.30,  5.45], look: [0.0, 5.15, 0.0], roll:  0.00, fov: 47 },
-  { t: 14.35, pos: [0.0,  1.88, 10.05], look: [0.0, 3.42, 0.0], roll:  0.00, fov: 46 },
+  { t: 10.52, pos: [0.0,  5.85,  3.35], look: [0.0, 6.72, 0.0], roll:  0.00, fov: 48 },
+  { t: 11.48, pos: [0.0,  6.52,  2.26], look: [0.0, 7.08, 0.0], roll:  0.00, fov: 48 },
+  { t: 12.10, pos: [0.0,  6.42,  2.66], look: [0.0, 7.02, 0.0], roll:  0.00, fov: 48 },
+  { t: 12.88, pos: [0.0,  4.58,  5.65], look: [0.0, 5.45, 0.0], roll:  0.00, fov: 47 },
+  { t: 14.35, pos: [0.0,  2.02, 10.45], look: [0.0, 3.65, 0.0], roll:  0.00, fov: 46 },
 ];
 
 const posCurve = new THREE.CatmullRomCurve3(
@@ -590,10 +598,10 @@ function sampleCamera(sceneT, clockT, dt) {
   }
 
   if (holdWeight > 0.001) {
-    // 若在定格全景树时用滚轮拉近，焦点智能平滑上移至树顶星云天球 (y=6.55)！
+    // 若在定格全景树时用滚轮拉近，焦点智能平滑上移至树顶星云天球 (y=7.18)！
     const orbFocusMix =
       frozenChapterT === null ? smoothstep(0.62, 0.28, orbit.zoom) : 0.0;
-    const baseLookY = lerp(tmpLookAt.y, 6.55, orbFocusMix);
+    const baseLookY = lerp(tmpLookAt.y, 7.18, orbFocusMix);
     tmpLookAt.set(0, baseLookY, 0);
 
     // 将样条终点向量转换为球坐标，再叠加 360° 轨道旋转与缩放
@@ -683,9 +691,10 @@ function renderFrame(sceneT, clockT, dt) {
   const haloBang = smoothstep(2.18, 2.46, sceneT) * (1.0 - smoothstep(4.02, 4.48, sceneT));
 
   const bandProg = smoothstep(3.02, 3.85, sceneT);
-  const shockBandOffset = lerp(0.08, 0.33, bandProg);
-  const shockBandUpper = smoothstep(3.04, 3.30, sceneT) * (1.0 - smoothstep(4.02, 4.60, sceneT));
-  const shockBandLower = smoothstep(3.04, 3.30, sceneT) * (1.0 - smoothstep(3.56, 3.92, sceneT));
+  const shockBandOffset = lerp(0.08, 0.34, bandProg);
+  // 上下双弧形冲击波于 03:95 前利落消隐，让 04:15 地平线掠射画面 100% 澄澈震撼！
+  const shockBandUpper = smoothstep(3.04, 3.28, sceneT) * (1.0 - smoothstep(3.62, 3.98, sceneT));
+  const shockBandLower = smoothstep(3.04, 3.28, sceneT) * (1.0 - smoothstep(3.52, 3.86, sceneT));
 
   const cornerPrism = smoothstep(8.55, 9.35, sceneT) * (1.0 - smoothstep(9.95, 10.55, sceneT));
 

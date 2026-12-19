@@ -116,11 +116,11 @@ export function createCrystalTree({ starTex, glintTex }) {
 
         float hNorm = clamp(position.y / 6.84, 0.0, 1.0);
         vHeightNorm = hNorm;
-        // 00:04.5~00:06.1 凹面双曲埃菲尔玻璃尖塔：中上部向内陡峭凹收、下摆双翼大展！
-        float concavePinch = mix(1.0, mix(1.22, 0.36, pow(hNorm, 0.62)), uSpireShape);
+        // 00:07.0~00:10.0 凹面双曲埃菲尔玻璃尖塔：中上部优雅收束且树尖平滑圆润无细杆天线，下摆双翼大展！
+        float concavePinch = mix(1.0, mix(1.22, 0.46, pow(hNorm, 0.74)), uSpireShape);
         vec3 sculptedTree = vec3(
           position.x * concavePinch,
-          position.y * mix(1.0, 1.15, uSpireShape),
+          position.y * mix(1.0, 1.07, uSpireShape),
           position.z * concavePinch
         );
 
@@ -177,23 +177,28 @@ export function createCrystalTree({ starTex, glintTex }) {
         float silk = mix(0.36, 1.0, s1 * s1 * 0.62 + s2 * s2 * 0.52);
 
         float tipFrost = exp(-pow((vUv.y - (hemLimit - 0.08)) * 9.0, 2.0));
-        float neckFade = smoothstep(0.0, 0.14, vUv.y);
+        // 顶部柔和波浪羽化（彻底消除层与层之间生硬的水平几何直线接缝！）
+        float topWave = 0.06 * sin(angleU * 7.0 + vMeta.x * 5.2) + 0.03 * cos(angleU * 13.0 - vMeta.x * 3.1);
+        float neckFade = smoothstep(0.02 + topWave, 0.34 + topWave, vUv.y);
 
         vec3 N = normalize(vNormalW);
         vec3 V = normalize(vViewDir);
-        float fresnel = pow(1.0 - abs(dot(N, V)), 1.75);
+        float fresnel = pow(1.0 - abs(dot(N, V)), 1.85);
 
-        // 支持四大高定光谱实时平滑流转（默认 opal 100% 保持原片钻白/月光紫/冰蓝配色）
-        vec3 deepGlass = mix(uDeepCol * 0.62, vec3(0.24, 0.18, 0.46), uSpireShape * 0.65);
-        vec3 iceLavender = mix(uMidCol, vec3(0.66, 0.58, 0.98), uSpireShape * 0.55);
+        // 奢华全息欧泊水晶折射色彩：深邃午夜宝蓝内阴影 + 冰紫/极光青/香槟玫瑰棱镜火彩（还原 step_83_shot_10 珠宝级层次！）
+        vec3 deepGlass = mix(uDeepCol * 0.56, vec3(0.20, 0.16, 0.46), uSpireShape * 0.62);
+        vec3 iceLavender = mix(uMidCol, vec3(0.66, 0.58, 0.98), uSpireShape * 0.52);
         vec3 iceCyan = uEdgeCol;
-        vec3 frostWhite = vec3(0.97, 0.98, 1.0);
+        vec3 opalRose = mix(vec3(0.96, 0.72, 0.94), uWishCol, 0.42);
+        vec3 frostWhite = vec3(0.98, 0.99, 1.0);
 
-        float tintWave = 0.5 + 0.5 * sin(angleU * 2.0 + vMeta.x * 4.0 - uTime * 0.7);
+        float tintWave = 0.5 + 0.5 * sin(angleU * 2.0 + vMeta.x * 4.0 - uTime * 0.65);
+        float prismWave = 0.5 + 0.5 * cos(angleU * 5.0 - vUv.y * 8.0 + uTime * 0.9 + vMeta.x * 3.2);
         vec3 midCol = mix(iceLavender, iceCyan, tintWave * 0.62);
-        vec3 bodyCol = mix(deepGlass, midCol, 0.48 + silk * 0.44);
+        midCol = mix(midCol, opalRose, pow(prismWave, 3.0) * (1.0 - uSpireShape) * 0.34);
+        vec3 bodyCol = mix(deepGlass, midCol, 0.44 + silk * 0.48);
 
-        // 00:04.5/00:06 底部蓝青/品红极光折射色
+        // 00:08.5~00:10.0 底部蓝青/品红极光折射色
         float baseAurora = (1.0 - smoothstep(0.08, 0.48, vHeightNorm)) * uSpireShape;
         vec3 auroraTint = mix(vec3(0.22, 0.78, 1.0), vec3(0.86, 0.48, 0.98), 0.5 + 0.5 * sin(angleU * 3.0 + uTime));
         bodyCol = mix(bodyCol, auroraTint, baseAurora * 0.42);
@@ -203,13 +208,13 @@ export function createCrystalTree({ starTex, glintTex }) {
         bodyCol = mix(bodyCol, mix(uWishCol, vec3(1.0), 0.45), clamp(wishBand * 0.85, 0.0, 0.92));
 
         // 树尖最高层雪白冰晶高光
-        float summitSnow = smoothstep(0.76, 0.98, vHeightNorm) * (1.0 - uSpireShape * 0.5);
-        bodyCol = mix(bodyCol, frostWhite, clamp(fresnel * 0.62 + tipFrost * 0.78 + summitSnow * 0.55, 0.0, 0.96));
+        float summitSnow = smoothstep(0.76, 0.98, vHeightNorm) * (1.0 - uSpireShape * 0.45);
+        bodyCol = mix(bodyCol, frostWhite, clamp(fresnel * 0.58 + tipFrost * 0.74 + summitSnow * 0.52, 0.0, 0.96));
 
-        float alpha = neckFade * featherMask * silk * (0.048 + fresnel * 0.14 + tipFrost * 0.21 + uSpireShape * 0.048 + summitSnow * 0.09 + wishBand * 0.18);
+        float alpha = neckFade * featherMask * silk * (0.044 + fresnel * 0.145 + tipFrost * 0.21 + uSpireShape * 0.042 + summitSnow * 0.085 + wishBand * 0.18);
         alpha *= smoothstep(0.02, 0.35, vUnfurl);
         if (alpha < 0.004) discard;
-        gl_FragColor = vec4(bodyCol * (0.94 + tipFrost * 0.50 + fresnel * 0.34 + wishBand * 0.65), clamp(alpha, 0.0, 0.88));
+        gl_FragColor = vec4(bodyCol * (0.96 + tipFrost * 0.52 + fresnel * 0.36 + wishBand * 0.65), clamp(alpha, 0.0, 0.88));
       }
     `,
     transparent: true,
@@ -312,8 +317,8 @@ export function createCrystalTree({ starTex, glintTex }) {
         vLocalM = localM;
 
         float hNorm = clamp(position.y / 6.84, 0.0, 1.0);
-        float pinch = mix(1.0, mix(1.22, 0.36, pow(hNorm, 0.62)), uSpireShape);
-        vec3 sculpted = vec3(position.x * pinch, position.y * mix(1.0, 1.15, uSpireShape), position.z * pinch);
+        float pinch = mix(1.0, mix(1.22, 0.46, pow(hNorm, 0.74)), uSpireShape);
+        vec3 sculpted = vec3(position.x * pinch, position.y * mix(1.0, 1.07, uSpireShape), position.z * pinch);
 
         float gR = 2.0 + aMeta.x * 5.2;
         float gA = aMeta.z - uTime * 0.35 + uv.x * 1.1;
@@ -505,8 +510,8 @@ export function createCrystalTree({ starTex, glintTex }) {
         float delay = hNorm * 0.22 + aMeta.z * 0.06;
         float localM = smoothstep(delay, min(delay + 0.58, 1.0), uMorph);
 
-        float pinch = mix(1.0, mix(1.22, 0.36, pow(hNorm, 0.62)), uSpireShape);
-        vec3 sculpted = vec3(position.x * pinch, position.y * mix(1.0, 1.15, uSpireShape), position.z * pinch);
+        float pinch = mix(1.0, mix(1.22, 0.46, pow(hNorm, 0.74)), uSpireShape);
+        vec3 sculpted = vec3(position.x * pinch, position.y * mix(1.0, 1.07, uSpireShape), position.z * pinch);
 
         float treeSpin = uTime * 0.14 * localM;
         float ct = cos(treeSpin);
@@ -630,8 +635,8 @@ export function createCrystalTree({ starTex, glintTex }) {
       void main() {
         float hNorm = clamp(position.y / 6.84, 0.0, 1.0);
         float localM = smoothstep(hNorm * 0.22, min(hNorm * 0.22 + 0.58, 1.0), uMorph);
-        float pinch = mix(1.0, mix(1.22, 0.36, pow(hNorm, 0.62)), uSpireShape);
-        vec3 sculpted = vec3(position.x * pinch, position.y * mix(1.0, 1.15, uSpireShape), position.z * pinch);
+        float pinch = mix(1.0, mix(1.22, 0.46, pow(hNorm, 0.74)), uSpireShape);
+        vec3 sculpted = vec3(position.x * pinch, position.y * mix(1.0, 1.07, uSpireShape), position.z * pinch);
 
         float treeSpin = uTime * 0.14 * localM;
         float ct = cos(treeSpin);
@@ -692,9 +697,9 @@ export function createCrystalTree({ starTex, glintTex }) {
     if (!group.visible) return;
 
     // 1:1 对齐真实 32 帧时间轴：
-    // 00:06.8 ~ 00:10.15 为凹面双曲埃菲尔玻璃尖塔 (step_77_shot_6~11, step_83_shot_1)
-    // 00:10.15 ~ 00:12.35 无缝舒展成完整七层尖翼银钻圣诞树，迎接 00:12.6~00:15.0 全景拉远揭示！
-    const spireShape = 1.0 - smoothstep(10.15, 12.35, t);
+    // 00:06.8 ~ 00:09.85 为凹面双曲埃菲尔玻璃尖塔 (step_77_shot_6~11, step_83_shot_1)
+    // 00:09.65 ~ 00:11.15 提前平滑舒展归位至 y=6.84，确保天球在 y=7.26 凝聚时树尖优雅轻吻球底绝不刺穿球心！
+    const spireShape = 1.0 - smoothstep(9.65, 11.15, t);
 
     canopyMesh.rotation.y = t * 0.14 * morph;
     filamentMesh.rotation.y = t * 0.14 * morph;

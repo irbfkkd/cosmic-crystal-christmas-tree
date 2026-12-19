@@ -290,22 +290,22 @@ export function createGalacticVortex({ starTex, glintTex, streakTex }) {
   outerRing.material.uniforms.uColorA.value.set('#a78bfa');
   outerRing.material.uniforms.uColorB.value.set('#fbbf24');
 
-  // 00:00 地平线上方微微浮起的纤细冰白光环（精准还原 step_49_shot_2 地平线上方那圈极细的椭圆轨道环，绝不横切前景！）
-  const horizonUpperRing = createFineRing(4.95, 0.065, 0.0, 0.0, 28.0);
+  // 00:00 地平线上方微微浮起的柔光冰白椭圆环（加宽柔化彻底告别 1px 锯齿细线！）
+  const horizonUpperRing = createFineRing(4.95, 0.125, 0.0, 0.0, 11.5);
   horizonUpperRing.position.y = 0.28;
   horizonUpperRing.material.uniforms.uColorA.value.set('#93c5fd');
   horizonUpperRing.material.uniforms.uColorB.value.set('#e0e7ff');
 
-  // 00:04.0 左上夜空划过的优美高轨星弧（精准还原 step_49.png 顶部左上角流星弧！）
-  const highSkyArc = createFineRing(5.8, 0.085, 0.36, -0.18, 24.0, 1.0);
+  // 00:04.0 左上夜空划过的优美高轨柔光星弧（丝滑抗锯齿）
+  const highSkyArc = createFineRing(5.8, 0.145, 0.36, -0.18, 11.0, 1.0);
   highSkyArc.position.set(-0.6, 1.85, -1.2);
   highSkyArc.material.uniforms.uColorA.value.set('#c4b5fd');
   highSkyArc.material.uniforms.uColorB.value.set('#ffffff');
 
-  // 00:02 纵向穿心极轨细星线
-  const polarArc = createFineRing(5.1, 0.075, 0.06, Math.PI * 0.47, 28.0);
-  polarArc.material.uniforms.uColorA.value.set('#c4b5fd');
-  polarArc.material.uniforms.uColorB.value.set('#ffffff');
+  // 00:02 纵向穿心极轨轻纱光带（彻底告别切屏 1px 锯齿 CAD 白虚线，改用极柔和微光薄纱 + 碎星珠链！）
+  const polarArc = createFineRing(5.1, 0.19, 0.06, Math.PI * 0.47, 7.5);
+  polarArc.material.uniforms.uColorA.value.set('#a5b4fc');
+  polarArc.material.uniforms.uColorB.value.set('#e0e7ff');
 
   group.add(innerRing, outerRing, horizonUpperRing, highSkyArc, polarArc);
 
@@ -493,7 +493,7 @@ export function createGalacticVortex({ starTex, glintTex, streakTex }) {
   const sSegV = 24;
   for (let iv = 0; iv <= sSegV; iv++) {
     const v = iv / sSegV;
-    const r = Math.pow(v, 2.75) * 0.50;
+    const r = Math.max(0.012, Math.pow(v, 2.55) * 0.52);
     const y = (1.0 - v) * 1.62;
     for (let iu = 0; iu <= sSegU; iu++) {
       const u = iu / sSegU;
@@ -539,12 +539,17 @@ export function createGalacticVortex({ starTex, glintTex, streakTex }) {
       varying vec3 vViewDir;
       void main() {
         if (uOpacity <= 0.004) discard;
-        float fresnel = pow(1.0 - abs(dot(normalize(vNormalW), normalize(vViewDir))), 1.5);
-        float tip = pow(1.0 - vUv.y, 1.6);
-        float baseSoft = 1.0 - smoothstep(0.62, 1.0, vUv.y);
-        vec3 col = mix(vec3(0.76, 0.80, 0.99), vec3(1.0), tip * 0.78 + fresnel * 0.45);
-        float alpha = (0.34 + fresnel * 0.55 + tip * 0.74) * baseSoft * uOpacity;
-        gl_FragColor = vec4(col * 1.42, clamp(alpha, 0.0, 1.0));
+        float fresnel = pow(1.0 - abs(dot(normalize(vNormalW), normalize(vViewDir))), 1.85);
+        float tipFade = smoothstep(0.0, 0.075, vUv.y);
+        float tipGlow = pow(1.0 - vUv.y, 1.9);
+        float baseSoft = 1.0 - smoothstep(0.42, 0.96, vUv.y);
+        float angleU = vUv.x * 6.2831853;
+        float silk = 0.62 + 0.38 * sin(angleU * 16.0 - vUv.y * 8.0 + uTime * 3.2);
+        vec3 glassCol = mix(vec3(0.48, 0.62, 1.0), vec3(0.84, 0.86, 1.0), fresnel * 0.72 + silk * 0.28);
+        vec3 col = mix(glassCol, vec3(1.0, 0.99, 1.0), clamp(tipGlow * 0.82 + fresnel * 0.45, 0.0, 1.0));
+        float alpha = (0.18 + fresnel * 0.52 + tipGlow * 0.72) * silk * tipFade * baseSoft * uOpacity;
+        if (alpha < 0.004) discard;
+        gl_FragColor = vec4(col * 1.48, clamp(alpha, 0.0, 1.0));
       }
     `,
     transparent: true,
@@ -890,25 +895,24 @@ export function createGalacticVortex({ starTex, glintTex, streakTex }) {
     // 3. 00:05.8 ~ 00:07.85 锐利双同心环 + 4,600 颗金钻星珠（俯瞰 6.46s 并无缝衔接 6.93s/7.56s 发光底座拉起！）
     innerRing.visible = overheadWindow > 0.005;
     outerRing.visible = overheadWindow > 0.005;
-    polarArc.visible = eyeDarkWin > 0.005;
+    // 隐藏穿屏硬直极轨面片，仅保留 ringBeads 中有机闪烁的纵向碎星珠轴，画面彻底纯净无割裂！
+    polarArc.visible = false;
     ringBeads.visible = overheadWindow > 0.005;
     if (overheadWindow > 0.005) {
       innerRing.material.uniforms.uTime.value = t;
       innerRing.material.uniforms.uOpacity.value = overheadWindow * 0.94;
       outerRing.material.uniforms.uTime.value = t;
       outerRing.material.uniforms.uOpacity.value = overheadWindow * 0.88;
-      polarArc.material.uniforms.uTime.value = t;
-      polarArc.material.uniforms.uOpacity.value = eyeDarkWin * 0.58;
       ringBeads.rotation.y = -t * 0.18;
       rbMat.uniforms.uTime.value = t;
       rbMat.uniforms.uOpacity.value = overheadWindow * 0.96;
     }
 
-    // 00:03.4 ~ 00:04.8 地平线上方悬浮纤细冰白椭圆环（step_75_shot_11 & step_77_shot_1）
+    // 00:03.4 ~ 00:04.8 地平线上方悬浮纤细冰白椭圆环（柔光丝滑，绝不产生锯齿细线）
     horizonUpperRing.visible = horizonWin > 0.005;
     if (horizonUpperRing.visible) {
       horizonUpperRing.material.uniforms.uTime.value = t;
-      horizonUpperRing.material.uniforms.uOpacity.value = horizonWin * 0.44;
+      horizonUpperRing.material.uniforms.uOpacity.value = horizonWin * 0.30;
     }
 
     // 00:04.7 ~ 00:05.4 镜头初抬时划过左上夜空的高轨弧（step_77_shot_2）
@@ -916,11 +920,11 @@ export function createGalacticVortex({ starTex, glintTex, streakTex }) {
     highSkyArc.visible = arcWin > 0.005;
     if (highSkyArc.visible) {
       highSkyArc.material.uniforms.uTime.value = t;
-      highSkyArc.material.uniforms.uOpacity.value = arcWin * 0.78;
+      highSkyArc.material.uniforms.uOpacity.value = arcWin * 0.52;
     }
 
-    // 4. 00:06.1 ~ 00:07.65 漩涡之眼中心冰晶尖塔（6.46s 初醒 -> 6.93s 拔高 -> 7.56s 无缝溶入拉丝水晶漏斗！）
-    const spireVis = smoothstep(5.95, 6.38, t) * (1.0 - smoothstep(7.05, 7.62, t));
+    // 4. 00:06.1 ~ 00:07.36 漩涡之眼中心冰晶尖塔（7.36s 前利落溶入拉丝漏斗，杜绝 7.56s 顶部残留细针！）
+    const spireVis = smoothstep(5.95, 6.38, t) * (1.0 - smoothstep(6.92, 7.36, t));
     emergingSpire.visible = spireVis > 0.005;
     spireFlare.visible = spireVis > 0.005;
     pullLensFlare.visible = pullUpWin > 0.005;

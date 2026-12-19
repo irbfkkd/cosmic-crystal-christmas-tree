@@ -78,8 +78,8 @@ export function createLightRibbons({ starTex, glintTex, streakTex, sunburstTex }
           vWorldY = wp.y;
           vec3 radialW = normalize(vec3(wp.x, 0.0, wp.z) + vec3(0.0001));
           vec3 viewXZ = normalize(vec3(cameraPosition.x - wp.x, 0.0, cameraPosition.z - wp.z) + vec3(0.0001));
-          // 前侧丝滑显现，绕至树背与侧边切线折返处柔和隐入树冠，彻底杜绝机械弹簧圈折角截断感！
-          vFrontFace = smoothstep(-0.32, 0.48, dot(radialW, viewXZ));
+          // 前侧优雅高光，绕至左右树缘切线处平滑羽化溶入星尘，彻底杜绝任何生硬截断端头！
+          vFrontFace = smoothstep(-0.18, 0.68, dot(radialW, viewXZ));
           gl_Position = projectionMatrix * viewMatrix * wp;
         }
       `,
@@ -100,21 +100,22 @@ export function createLightRibbons({ starTex, glintTex, streakTex, sunburstTex }
           if (uOpacity <= 0.004) discard;
           float d = (vUv.y - 0.5) * 2.0;
           float ad = abs(d);
-          float core = exp(-ad * ad * 18.0);
-          float halo = exp(-ad * ad * 3.4);
-          float silk = 0.72 + 0.28 * sin(vUv.x * 26.0 - uTime * 3.4);
+          float core = exp(-ad * ad * 24.0);
+          float halo = exp(-ad * ad * 4.2);
+          float weave = 0.72 + 0.28 * sin(vUv.x * 34.0 - uTime * 3.4 + d * 7.0);
+          float shimmer = 0.80 + 0.20 * sin(vUv.x * 110.0 + uTime * 6.0);
           float wishBand = exp(-pow((vWorldY - uWishWaveY) * 1.1, 2.0)) * uWishStrength;
 
-          vec3 warmCol = mix(uWarmCol, vec3(1.0, 0.99, 0.95), clamp(core * 0.86 + wishBand * 0.4, 0.0, 1.0));
-          vec3 coolCol = mix(uCoolCol, vec3(1.0), clamp(core * 0.85 + wishBand * 0.4, 0.0, 1.0));
-          vec3 col = mix(coolCol, warmCol, uTintWarm);
+          vec3 warmCol = mix(uWarmCol, vec3(1.0, 0.99, 0.96), clamp(core * 0.88 + wishBand * 0.4, 0.0, 1.0));
+          vec3 coolCol = mix(uCoolCol, vec3(1.0), clamp(core * 0.88 + wishBand * 0.4, 0.0, 1.0));
+          vec3 col = mix(coolCol, warmCol, uTintWarm * 0.78);
 
-          // 首尾 15% 丝滑羽化淡入淡出，树背柔和压暗至 18%，像编织在水晶树叶里的星河光纱！
-          float endFade = smoothstep(0.0, 0.15, vUv.x) * (1.0 - smoothstep(0.86, 1.0, vUv.x) * 0.55);
-          float depthMask = mix(0.16, 1.0, vFrontFace);
-          float alpha = (halo * 0.28 + core * 0.54 + wishBand * 0.42) * silk * endFade * depthMask * uOpacity * uOpacityScale;
+          // 首尾 18% 丝滑渐隐 + 切线外缘柔化至 8%，像纺在水晶树枝里的银金星纱！
+          float endFade = smoothstep(0.0, 0.18, vUv.x) * (1.0 - smoothstep(0.82, 1.0, vUv.x));
+          float depthMask = mix(0.08, 1.0, vFrontFace);
+          float alpha = (halo * 0.24 + core * 0.52 + wishBand * 0.42) * weave * shimmer * endFade * depthMask * uOpacity * uOpacityScale;
           if (alpha < 0.004) discard;
-          gl_FragColor = vec4(col * (1.15 + wishBand * 0.55), clamp(alpha, 0.0, 0.98));
+          gl_FragColor = vec4(col * (1.18 + wishBand * 0.55), clamp(alpha, 0.0, 0.96));
         }
       `,
       transparent: true,
@@ -124,11 +125,11 @@ export function createLightRibbons({ starTex, glintTex, streakTex, sunburstTex }
     });
   }
 
-  const mainWovenMat = makeWovenMat(1.0, 0.85);
-  const subWovenMat = makeWovenMat(0.46, 0.25);
+  const mainWovenMat = makeWovenMat(0.92, 0.72);
+  const subWovenMat = makeWovenMat(0.42, 0.22);
 
-  const mainWoven = new THREE.Mesh(buildWovenRibbon(0.55, 3.35, 0.155), mainWovenMat);
-  const subWoven = new THREE.Mesh(buildWovenRibbon(3.65, 3.15, 0.125), subWovenMat);
+  const mainWoven = new THREE.Mesh(buildWovenRibbon(0.55, 3.35, 0.118), mainWovenMat);
+  const subWoven = new THREE.Mesh(buildWovenRibbon(3.65, 3.15, 0.095), subWovenMat);
   mainWoven.renderOrder = 3;
   subWoven.renderOrder = 3;
   group.add(mainWoven, subWoven);
