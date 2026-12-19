@@ -440,7 +440,7 @@ export function createStudioUi({
       }
     },
     updateVisibility({ t, isInteractiveStage, cardReceded, hideAllForFixed }) {
-      const showIntroAudio = !hideAllForFixed && !isClean && t > 0.35 && t < 14.7;
+      const showIntroAudio = !hideAllForFixed && !isClean && t > 0.35 && t < 14.4;
       introAudioBtn?.classList.toggle('is-visible', showIntroAudio);
 
       const showDock = !hideAllForFixed && !isClean && isInteractiveStage;

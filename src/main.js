@@ -266,7 +266,7 @@ const SPLINE_NODES = [
   { t: 11.48, pos: [0.0,  6.52,  2.26], look: [0.0, 7.08, 0.0], roll:  0.00, fov: 48 },
   { t: 12.10, pos: [0.0,  6.42,  2.66], look: [0.0, 7.02, 0.0], roll:  0.00, fov: 48 },
   { t: 12.88, pos: [0.0,  4.58,  5.65], look: [0.0, 5.45, 0.0], roll:  0.00, fov: 47 },
-  { t: 14.35, pos: [0.0,  2.02, 10.45], look: [0.0, 3.65, 0.0], roll:  0.00, fov: 46 },
+  { t: 14.85, pos: [0.0,  2.02, 10.45], look: [0.0, 3.65, 0.0], roll:  0.00, fov: 46 },
 ];
 
 const posCurve = new THREE.CatmullRomCurve3(
@@ -290,7 +290,12 @@ function timeToU(t) {
     const t0 = SPLINE_NODES[i].t;
     const t1 = SPLINE_NODES[i + 1].t;
     if (t >= t0 && t <= t1) {
-      return (i + (t - t0) / (t1 - t0)) / (n - 1);
+      let local = (t - t0) / (t1 - t0);
+      // 终段拉远 (12.88s -> 14.85s) 采用 2.5 次平滑缓出：初速与前段 C1 无缝衔接，末速丝滑归零彻底消除硬刹车！
+      if (i === n - 2) {
+        local = 1.0 - Math.pow(1.0 - local, 2.5);
+      }
+      return (i + local) / (n - 1);
     }
   }
   return 1;
@@ -546,6 +551,8 @@ function startRecording() {
   frozenChapterT = null;
   CONFIG.fixedTime = null;
   resetOrbit();
+  cardShiftSmooth = 0;
+  portraitLiftSmooth = 0;
   symphony.resetCues();
   startMs = performance.now();
   liveTime = 0;
@@ -586,6 +593,8 @@ const ui = createStudioUi({
     frozenChapterT = null;
     CONFIG.fixedTime = null;
     resetOrbit();
+    cardShiftSmooth = 0;
+    portraitLiftSmooth = 0;
     wishComet.clearLanterns();
     symphony.resetCues();
     startMs = performance.now();
@@ -600,6 +609,7 @@ const ui = createStudioUi({
 const tmpCamPos = new THREE.Vector3();
 const tmpLookAt = new THREE.Vector3();
 let cardShiftSmooth = 0;
+let portraitLiftSmooth = 0;
 
 function sampleCamera(sceneT, clockT, dt) {
   const aspect = window.innerWidth / Math.max(window.innerHeight, 1);
@@ -612,32 +622,41 @@ function sampleCamera(sceneT, clockT, dt) {
   tmpCamPos.z *= portraitZScale;
 
   // 平滑阻尼更新 360° 自由轨道与鼠标微视差
-  const damp = 1.0 - Math.exp(-Math.max(dt, 0.016) * 7.5);
+  const safeDt = Math.max(dt, 0.016);
+  const damp = 1.0 - Math.exp(-safeDt * 7.5);
   orbit.theta += (orbit.targetTheta - orbit.theta) * damp;
   orbit.phi += (orbit.targetPhi - orbit.phi) * damp;
   orbit.zoom += (orbit.targetZoom - orbit.zoom) * damp;
 
-  const interactiveStage = isInteractiveNow();
   const holdWeight =
     frozenChapterT !== null || forcePreviewUi
       ? 1.0
       : CONFIG.fixedTime !== null
         ? 0.0
-        : smoothstep(14.1, 15.3, sceneT);
+        : smootherstep(14.35, 15.65, sceneT);
 
-  // 右侧贺卡展示时（含纯享保留贺卡及收起底栏状态），宽屏桌面端将圣诞树极轻柔左偏留出右侧深空诗意留白！
-  const showCardRight =
-    interactiveStage &&
+  // 将右侧贺卡构图微左偏直接融进 12.70s~14.80s 的拉远轨迹（五阶 smootherstep，首尾零速度零加速度，彻底杜绝停顿后再左拽的卡断感！）
+  const isRecordingNow = Boolean(mediaRecorder && mediaRecorder.state === 'recording');
+  const allowCardFraming =
+    !isRecordingNow &&
+    !CONFIG.loop &&
+    (CONFIG.fixedTime === null || forcePreviewUi) &&
     frozenChapterT === null &&
     !orbit.userInteracted &&
-    ui.isCardVisible() &&
-    isWideDesktop &&
-    sceneT >= 14.9;
-  const desiredShift = showCardRight ? 1.15 : 0.0;
+    ui.isCardVisible();
+
+  const cardGlide = forcePreviewUi ? 1.0 : smootherstep(12.70, 14.80, sceneT);
+  const desiredShift = allowCardFraming && isWideDesktop ? 1.15 * cardGlide : 0.0;
+  const desiredPortraitLift = allowCardFraming && aspect < 1.0 ? cardGlide : 0.0;
+
   if (forcePreviewUi) {
     cardShiftSmooth = desiredShift;
+    portraitLiftSmooth = desiredPortraitLift;
   } else {
-    cardShiftSmooth += (desiredShift - cardShiftSmooth) * (1.0 - Math.exp(-Math.max(dt, 0.016) * 3.6));
+    // 播放拉远期间与 12.88s~14.85s 镜头弧线精准同步，用户交互切换贺卡时以温柔阻尼过渡
+    const shiftDamp = 1.0 - Math.exp(-safeDt * 4.8);
+    cardShiftSmooth += (desiredShift - cardShiftSmooth) * shiftDamp;
+    portraitLiftSmooth += (desiredPortraitLift - portraitLiftSmooth) * shiftDamp;
   }
 
   if (holdWeight > 0.001) {
@@ -663,28 +682,25 @@ function sampleCamera(sceneT, clockT, dt) {
       tmpLookAt.z + r * Math.cos(ph) * Math.cos(th)
     );
 
-    // 呼吸微晃 + 轻盈鼠标 3D 视差微倾
-    const idleT = Math.max(0, clockT - 14.1);
-    pointerSmooth.x += (pointerTarget.x - pointerSmooth.x) * 0.05;
-    pointerSmooth.y += (pointerTarget.y - pointerSmooth.y) * 0.05;
+    // 呼吸微晃 + 轻盈鼠标 3D 视差微倾（从 14.35s 起以零初速丝滑淡入，帧率无关阻尼）
+    const idleT = Math.max(0, clockT - 14.35);
+    const ptrDamp = 1.0 - Math.exp(-safeDt * 2.4);
+    pointerSmooth.x += (pointerTarget.x - pointerSmooth.x) * ptrDamp;
+    pointerSmooth.y += (pointerTarget.y - pointerSmooth.y) * ptrDamp;
     const parallaxW = holdWeight * (orbit.userInteracted ? 0.35 : 1.0);
 
-    // 移动端竖屏定格展示贺卡时，微抬整棵树至画幅上半部分，彻底避免与底部诗句重叠！
-    const portraitCardLift =
-      aspect < 1.0 &&
-      interactiveStage &&
-      frozenChapterT === null &&
-      !orbit.userInteracted &&
-      ui.isCardVisible() &&
-      sceneT >= 14.9
-        ? holdWeight
-        : 0.0;
-
-    tmpCamPos.x += Math.sin(idleT * 0.30) * 0.12 * holdWeight + pointerSmooth.x * 0.45 * parallaxW + cardShiftSmooth;
-    tmpCamPos.y += Math.cos(idleT * 0.24) * 0.05 * holdWeight - pointerSmooth.y * 0.24 * parallaxW - portraitCardLift * 1.15;
-    tmpLookAt.x += cardShiftSmooth * 0.92;
-    tmpLookAt.y -= portraitCardLift * 1.45;
+    tmpCamPos.x += Math.sin(idleT * 0.28) * 0.11 * holdWeight + pointerSmooth.x * 0.42 * parallaxW;
+    tmpCamPos.y += (1.0 - Math.cos(idleT * 0.24)) * 0.035 * holdWeight - pointerSmooth.y * 0.22 * parallaxW;
+  } else {
+    pointerSmooth.x = 0;
+    pointerSmooth.y = 0;
   }
+
+  // 全程连续无缝叠加桌面贺卡右留白与竖屏抬升，绝不在某一秒突然跳变！
+  tmpCamPos.x += cardShiftSmooth;
+  tmpLookAt.x += cardShiftSmooth * 0.92;
+  tmpCamPos.y -= portraitLiftSmooth * 1.15;
+  tmpLookAt.y -= portraitLiftSmooth * 1.45;
 
   return {
     pos: tmpCamPos,
