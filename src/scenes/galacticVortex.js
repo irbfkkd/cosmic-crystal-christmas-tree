@@ -791,8 +791,8 @@ export function createGalacticVortex({ starTex, glintTex, streakTex, nebulaTex }
   discPoints.frustumCulled = false;
   group.add(discPoints);
 
-  // ===== 7. 00:00 & 00:04.0 低空掠射前景动感虚化星流（带宝蓝/暖金/粉紫虚化散景拖尾！） =====
-  const warpDiscCount = Math.round(2200 * scale);
+  // ===== 7. 2.2 升级：00:02.9 ~ 00:05.2 低空掠射 3,400 道炫彩动感星海 + 420 颗海面四芒钻石星辉！ =====
+  const warpDiscCount = Math.round(3400 * scale);
   const quadGeo = new THREE.PlaneGeometry(1, 1);
   const wdInstGeo = new THREE.InstancedBufferGeometry();
   wdInstGeo.index = quadGeo.index;
@@ -802,21 +802,24 @@ export function createGalacticVortex({ starTex, glintTex, streakTex, nebulaTex }
   const wdOrbit = new Float32Array(warpDiscCount * 4);
   const wdCol = new Float32Array(warpDiscCount * 3);
   const wdMeta = new Float32Array(warpDiscCount * 3);
+  const cCyanSpark = new THREE.Color('#38bdf8');
+  const cVioletSpark = new THREE.Color('#c084fc');
 
   for (let i = 0; i < warpDiscCount; i++) {
-    const r = 1.3 + Math.pow(rand(), 0.90) * 8.2;
+    const r = 1.15 + Math.pow(rand(), 0.85) * 9.2;
     const angle = rand() * Math.PI * 2;
     wdOrbit[i * 4] = r;
     wdOrbit[i * 4 + 1] = angle;
-    wdOrbit[i * 4 + 2] = (rand() - 0.5) * 0.28;
+    wdOrbit[i * 4 + 2] = (rand() - 0.5) * 0.42;
     wdOrbit[i * 4 + 3] = 0.40 / Math.pow(r + 0.5, 0.6);
 
-    wdMeta[i * 3] = 0.014 + Math.pow(rand(), 2.4) * 0.030;
+    wdMeta[i * 3] = 0.015 + Math.pow(rand(), 2.3) * 0.034;
     wdMeta[i * 3 + 1] = rand() * Math.PI * 2;
     wdMeta[i * 3 + 2] = rand();
 
     const s = wdMeta[i * 3 + 2];
-    const c = s < 0.40 ? cSapphire : s < 0.64 ? cIce : s < 0.84 ? cGold : s < 0.93 ? cPure : cRose;
+    const c =
+      s < 0.24 ? cCyanSpark : s < 0.44 ? cSapphire : s < 0.62 ? cGold : s < 0.76 ? cPure : s < 0.89 ? cVioletSpark : cRose;
     wdCol[i * 3] = c.r;
     wdCol[i * 3 + 1] = c.g;
     wdCol[i * 3 + 2] = c.b;
@@ -873,7 +876,7 @@ export function createGalacticVortex({ starTex, glintTex, streakTex, nebulaTex }
         off.x /= uAspect;
 
         gl_Position = vec4(clipC.xy + off * clipC.w, clipC.z, clipC.w);
-        vAlpha = uWarpOpacity * smoothstep(0.05, 0.36, dist) * 0.72;
+        vAlpha = uWarpOpacity * smoothstep(0.04, 0.32, dist) * 0.92;
       }
     `,
     fragmentShader: /* glsl */ `
@@ -885,7 +888,7 @@ export function createGalacticVortex({ starTex, glintTex, streakTex, nebulaTex }
         if (vAlpha <= 0.004) discard;
         vec4 tex = texture2D(uMap, vUv);
         if (tex.a < 0.015) discard;
-        gl_FragColor = vec4(vColor * 1.18, tex.a * vAlpha);
+        gl_FragColor = vec4(vColor * 1.32, tex.a * vAlpha);
       }
     `,
     transparent: true,
@@ -895,6 +898,74 @@ export function createGalacticVortex({ starTex, glintTex, streakTex, nebulaTex }
   const warpDiscMesh = new THREE.Mesh(wdInstGeo, wdMat);
   warpDiscMesh.frustumCulled = false;
   group.add(warpDiscMesh);
+
+  // 420 颗跃动在 02:90~05:65 银河星海表面的璀璨四芒钻石星芒（赋予 03:48~04:85 宝石级绚烂星海！）
+  const hgCount = Math.round(420 * Math.max(scale, 0.75));
+  const hgPos = new Float32Array(hgCount * 3);
+  const hgMeta = new Float32Array(hgCount * 3);
+  const hgCol = new Float32Array(hgCount * 3);
+  for (let i = 0; i < hgCount; i++) {
+    const r = 1.2 + Math.pow(rand(), 0.78) * 8.8;
+    const a = rand() * Math.PI * 2;
+    hgPos[i * 3] = Math.cos(a) * r;
+    hgPos[i * 3 + 1] = (rand() - 0.5) * 0.72;
+    hgPos[i * 3 + 2] = Math.sin(a) * r;
+    hgMeta[i * 3] = 2.0 + Math.pow(rand(), 2.2) * 3.8;
+    hgMeta[i * 3 + 1] = rand() * Math.PI * 2;
+    hgMeta[i * 3 + 2] = rand();
+    const s = hgMeta[i * 3 + 2];
+    const col = s < 0.30 ? cPure : s < 0.54 ? cCyanSpark : s < 0.74 ? cGold : s < 0.88 ? cRose : cVioletSpark;
+    hgCol[i * 3] = col.r;
+    hgCol[i * 3 + 1] = col.g;
+    hgCol[i * 3 + 2] = col.b;
+  }
+  const hgGeo = new THREE.BufferGeometry();
+  hgGeo.setAttribute('position', new THREE.BufferAttribute(hgPos, 3));
+  hgGeo.setAttribute('aMeta', new THREE.BufferAttribute(hgMeta, 3));
+  hgGeo.setAttribute('color', new THREE.BufferAttribute(hgCol, 3));
+  const hgMat = new THREE.ShaderMaterial({
+    uniforms: {
+      uTime: { value: 0 },
+      uOpacity: { value: 0 },
+      uPixelRatio: { value: Math.min(window.devicePixelRatio, 1.5) },
+      uMap: { value: glintTex },
+    },
+    vertexShader: /* glsl */ `
+      attribute vec3 aMeta;
+      uniform float uTime;
+      uniform float uPixelRatio;
+      varying vec3 vColor;
+      varying float vAlpha;
+      void main() {
+        vec4 mvPosition = modelViewMatrix * vec4(position, 1.0);
+        float tw = 0.38 + 0.62 * pow(0.5 + 0.5 * sin(uTime * (3.0 + aMeta.z * 4.5) + aMeta.y), 1.8);
+        vColor = color * (1.2 + tw * 0.5);
+        vAlpha = tw * 0.94;
+        gl_PointSize = clamp(aMeta.x * (0.76 + tw * 0.42) * uPixelRatio * (44.0 / max(-mvPosition.z, 1.2)), 2.0, 44.0);
+        gl_Position = projectionMatrix * mvPosition;
+      }
+    `,
+    fragmentShader: /* glsl */ `
+      uniform sampler2D uMap;
+      uniform float uOpacity;
+      varying vec3 vColor;
+      varying float vAlpha;
+      void main() {
+        if (uOpacity <= 0.004 || vAlpha <= 0.004) discard;
+        vec4 tex = texture2D(uMap, gl_PointCoord);
+        if (tex.a < 0.015) discard;
+        gl_FragColor = vec4(vColor, tex.a * vAlpha * uOpacity);
+      }
+    `,
+    vertexColors: true,
+    transparent: true,
+    blending: THREE.AdditiveBlending,
+    depthWrite: false,
+  });
+  const horizonGlints = new THREE.Points(hgGeo, hgMat);
+  horizonGlints.frustumCulled = false;
+  horizonGlints.renderOrder = 6;
+  group.add(horizonGlints);
 
   function applyPalette(palette) {
     basePoolMat.uniforms.uGoldTint.value.copy(palette.floorTint);
@@ -1043,6 +1114,14 @@ export function createGalacticVortex({ starTex, glintTex, streakTex, nebulaTex }
 
     wdMat.uniforms.uTime.value = t;
     wdMat.uniforms.uWarpOpacity.value = horizonWin * galReveal;
+
+    const hgVis = Math.max(horizonWin, tiltWin * 0.75) * galReveal;
+    horizonGlints.visible = hgVis > 0.005;
+    if (horizonGlints.visible) {
+      horizonGlints.rotation.y = -t * 0.16;
+      hgMat.uniforms.uTime.value = t;
+      hgMat.uniforms.uOpacity.value = hgVis * 0.92;
+    }
   }
 
   function onResize(width, height) {
@@ -1050,6 +1129,7 @@ export function createGalacticVortex({ starTex, glintTex, streakTex, nebulaTex }
     discMat.uniforms.uPixelRatio.value = pr;
     rbMat.uniforms.uPixelRatio.value = pr;
     abMat.uniforms.uPixelRatio.value = pr;
+    hgMat.uniforms.uPixelRatio.value = pr;
     wdMat.uniforms.uAspect.value = width / Math.max(height, 1);
   }
 

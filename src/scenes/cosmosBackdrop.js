@@ -19,26 +19,39 @@ export function createCosmosBackdrop({ starTex, glintTex, nebulaTex }) {
   milkyWayGroup.rotation.z = 0.50;
   group.add(milkyWayGroup);
 
-  // 分层斑驳星云尘埃（2.1 升级：124 层广角主星河 + 副星河支流尘带，让 00:00~00:15 每一帧都漫天星河！）
+  // 分层斑驳星云尘埃（2.2 升级：156 层韦伯深空级绚烂多彩星云：宝蓝/极光冰青/蔷薇星粉/月光紫/香槟金交织！）
   const cloudSprites = [];
-  const cloudCount = 124;
+  const cloudCount = 156;
   for (let i = 0; i < cloudCount; i++) {
-    const isSecondaryStream = i >= 92;
+    const isSecondaryStream = i >= 108;
     const u = isSecondaryStream
-      ? ((i - 92) / 31 - 0.5) * 2.4
-      : (i / 91 - 0.5) * 2.6;
+      ? ((i - 108) / 47 - 0.5) * 2.6
+      : (i / 107 - 0.5) * 2.65;
     const isDustSpine = i % 3 === 0;
     const col = new THREE.Color();
     const pick = rand();
-    if (pick < 0.42) col.set('#3869b8'); // 深空星海宝蓝
-    else if (pick < 0.68) col.set('#6350c4'); // 幽邃月光紫
-    else if (pick < 0.86) col.set('#7fa8e8'); // 冰银星尘脊
-    else col.set('#d4b182'); // 银河暖金尘核
+    let role = 0;
+    if (pick < 0.30) {
+      col.set('#2b6cf0'); // 皇家深空宝蓝
+      role = 0;
+    } else if (pick < 0.52) {
+      col.set('#6d4aff'); // 宇宙紫晶星云
+      role = 1;
+    } else if (pick < 0.70) {
+      col.set('#38bdf8'); // 极光冰青星脊
+      role = 2;
+    } else if (pick < 0.86) {
+      col.set('#e879f9'); // 瑰丽蔷薇星云霞光
+      role = 3;
+    } else {
+      col.set('#fbbf24'); // 暖香槟星河金核
+      role = 4;
+    }
 
     const baseOp =
-      (isSecondaryStream ? 0.13 : isDustSpine ? 0.27 : 0.15) *
-      (0.58 + rand() * 0.62) *
-      (1.0 - Math.abs(u) * 0.16);
+      (isSecondaryStream ? 0.16 : isDustSpine ? 0.30 : 0.18) *
+      (0.60 + rand() * 0.62) *
+      (1.0 - Math.abs(u) * 0.14);
     const mat = new THREE.SpriteMaterial({
       map: nebulaTex,
       color: col,
@@ -49,23 +62,24 @@ export function createCosmosBackdrop({ starTex, glintTex, nebulaTex }) {
     });
     const sp = new THREE.Sprite(mat);
     if (isSecondaryStream) {
-      // 柔和的副星河支流轻拂左上方与远景，消除大块空黑天幕
+      // 上下双翼绚丽星云霞带，填满开场水平镜头下的整个深空天幕！
+      const upper = i % 2 === 0;
       sp.position.set(
-        u * 40.0 - 4.0 + (rand() - 0.5) * 4.2,
-        7.8 + Math.cos(u * 2.2) * 3.2 + (rand() - 0.5) * 4.0,
-        (rand() - 0.5) * 5.0
+        u * 42.0 + (rand() - 0.5) * 4.5,
+        (upper ? 7.6 : -6.8) + Math.cos(u * 2.1) * 3.0 + (rand() - 0.5) * 4.2,
+        (rand() - 0.5) * 5.2
       );
     } else {
       sp.position.set(
-        u * 40.0 + (rand() - 0.5) * 3.8,
-        Math.sin(u * 2.6) * 1.8 + (rand() - 0.5) * (isDustSpine ? 2.4 : 6.0),
-        (rand() - 0.5) * 4.2
+        u * 42.0 + (rand() - 0.5) * 3.8,
+        Math.sin(u * 2.6) * 1.9 + (rand() - 0.5) * (isDustSpine ? 2.6 : 6.4),
+        (rand() - 0.5) * 4.5
       );
     }
-    const s = (isDustSpine ? 5.6 : 10.6) + rand() * 8.2;
-    sp.scale.set(s * (1.5 + rand() * 0.5), s * (0.64 + rand() * 0.35), 1);
+    const s = (isDustSpine ? 5.8 : 11.2) + rand() * 8.4;
+    sp.scale.set(s * (1.52 + rand() * 0.5), s * (0.66 + rand() * 0.35), 1);
     milkyWayGroup.add(sp);
-    cloudSprites.push({ mat, baseOp, role: pick < 0.42 ? 0 : pick < 0.68 ? 1 : 2, origCol: col.clone() });
+    cloudSprites.push({ mat, baseOp, role, origCol: col.clone() });
   }
 
   // 22,000 颗极细写实银河微星（主星河 + 广角繁星支流 + 闪烁星团聚簇，打造真正的浩瀚漫天星河！）
@@ -257,33 +271,39 @@ export function createCosmosBackdrop({ starTex, glintTex, nebulaTex }) {
   warpMesh.frustumCulled = false;
   group.add(warpMesh);
 
-  // ===== 3. 110 颗自然璀璨远景主星（克制高级的星芒亮星，衬托深空纵深） =====
-  const heroCount = 110;
+  // ===== 3. 2.2 升级：260 颗绚烂珠宝级远景四芒星芒主星（钻白/极光冰青/香槟金/蔷薇粉/星紫，开场即漫天繁星璀璨！） =====
+  const heroCount = 260;
   const hPos = new Float32Array(heroCount * 3);
   const hMeta = new Float32Array(heroCount * 3);
   const hCol = new Float32Array(heroCount * 3);
+  const cHeroCyan = new THREE.Color('#7dd3fc');
+  const cHeroRose = new THREE.Color('#f472b6');
+  const cHeroGold = new THREE.Color('#fde047');
 
   for (let i = 0; i < heroCount; i++) {
-    if (i < 55) {
-      const u = (rand() - 0.5) * 2.2;
-      const sx = u * 30.0;
-      const sy = Math.sin(u * 2.4) * 1.2 + (rand() - 0.5) * 5.0;
-      const ca = Math.cos(0.57);
-      const sa = Math.sin(0.57);
+    if (i < 110) {
+      const u = (rand() - 0.5) * 2.4;
+      const sx = u * 32.0;
+      const sy = Math.sin(u * 2.4) * 1.4 + (rand() - 0.5) * 6.2;
+      const ca = Math.cos(0.52);
+      const sa = Math.sin(0.52);
       hPos[i * 3] = sx * ca - sy * sa;
-      hPos[i * 3 + 1] = sx * sa + sy * ca + 3.0;
-      hPos[i * 3 + 2] = -22.0 - rand() * 5.0;
+      hPos[i * 3 + 1] = sx * sa + sy * ca + 2.4;
+      hPos[i * 3 + 2] = -21.0 - rand() * 6.0;
     } else {
-      hPos[i * 3] = (rand() - 0.5) * 44.0;
-      hPos[i * 3 + 1] = -1.5 + rand() * 19.0;
-      hPos[i * 3 + 2] = -16.0 - rand() * 14.0;
+      // 均匀覆盖开场水平镜头上下左右四象限（y = -12..+18），告别死角！
+      hPos[i * 3] = (rand() - 0.5) * 48.0;
+      hPos[i * 3 + 1] = -10.5 + rand() * 29.0;
+      hPos[i * 3 + 2] = -15.0 - rand() * 14.0;
     }
-    hMeta[i * 3] = 2.0 + Math.pow(rand(), 2.4) * 4.2;
+    const isSuperStar = i % 9 === 0;
+    hMeta[i * 3] = isSuperStar ? 4.4 + rand() * 3.8 : 2.1 + Math.pow(rand(), 2.2) * 3.6;
     hMeta[i * 3 + 1] = rand() * Math.PI * 2;
     hMeta[i * 3 + 2] = rand();
 
     const s = hMeta[i * 3 + 2];
-    const col = s < 0.48 ? cPure : s < 0.78 ? cIce : cWarm;
+    const col =
+      s < 0.34 ? cPure : s < 0.56 ? cHeroCyan : s < 0.76 ? cHeroGold : s < 0.90 ? cLav : cHeroRose;
     hCol[i * 3] = col.r;
     hCol[i * 3 + 1] = col.g;
     hCol[i * 3 + 2] = col.b;
@@ -298,21 +318,24 @@ export function createCosmosBackdrop({ starTex, glintTex, nebulaTex }) {
     uniforms: {
       uTime: { value: 0 },
       uVis: { value: 0 },
+      uIntroBoost: { value: 0 },
       uPixelRatio: { value: Math.min(window.devicePixelRatio, 1.5) },
       uMap: { value: glintTex },
     },
     vertexShader: /* glsl */ `
       attribute vec3 aMeta;
       uniform float uTime;
+      uniform float uIntroBoost;
       uniform float uPixelRatio;
       varying vec3 vColor;
       varying float vAlpha;
       void main() {
         vColor = color;
         vec4 mvPosition = modelViewMatrix * vec4(position, 1.0);
-        float tw = 0.50 + 0.50 * pow(0.5 + 0.5 * sin(uTime * (1.6 + aMeta.z * 2.5) + aMeta.y), 1.8);
-        vAlpha = tw * 0.88;
-        gl_PointSize = clamp(aMeta.x * (0.78 + tw * 0.35) * uPixelRatio * (62.0 / max(-mvPosition.z, 2.0)), 2.5, 32.0);
+        float tw = 0.48 + 0.52 * pow(0.5 + 0.5 * sin(uTime * (2.0 + aMeta.z * 3.0) + aMeta.y), 1.6);
+        vAlpha = tw * (0.86 + uIntroBoost * 0.28);
+        float boostScale = 1.0 + uIntroBoost * 0.38;
+        gl_PointSize = clamp(aMeta.x * boostScale * (0.78 + tw * 0.36) * uPixelRatio * (66.0 / max(-mvPosition.z, 2.0)), 2.5, 42.0);
         gl_Position = projectionMatrix * mvPosition;
       }
     `,
@@ -512,7 +535,9 @@ export function createCosmosBackdrop({ starTex, glintTex, nebulaTex }) {
       const item = cloudSprites[i];
       if (item.role === 0) item.mat.color.copy(palette.skyA);
       else if (item.role === 1) item.mat.color.copy(palette.skyB);
-      else item.mat.color.copy(item.origCol).lerp(palette.aurora, 0.35);
+      else if (item.role === 2) item.mat.color.copy(item.origCol).lerp(palette.canopyEdge, 0.45);
+      else if (item.role === 3) item.mat.color.copy(item.origCol).lerp(palette.aurora, 0.35);
+      else item.mat.color.copy(item.origCol).lerp(palette.wishTint, 0.45);
     }
     auroraMat.uniforms.uColA.value.copy(palette.skyA);
     auroraMat.uniforms.uColB.value.copy(palette.aurora);
@@ -521,26 +546,32 @@ export function createCosmosBackdrop({ starTex, glintTex, nebulaTex }) {
     bkMat.uniforms.uColCool.value.copy(palette.canopyEdge);
   }
 
-  function update(t, warpAmount, cosmosVis = 1.0, wishBoost = 0.0, finaleVis = 0.0) {
-    // 00:00 ~ 00:02.5 宇宙大爆炸前严格纯黑虚空，大爆炸瞬间绽放深空银河与漫天星海！
+  function update(t, warpAmount, cosmosVis = 1.0, wishBoost = 0.0, finaleVis = 0.0, introSplendor = 0.0) {
+    // 00:00 起即铺陈深邃璀璨星幕，02:45 大爆炸瞬间绚烂星河全幕盛放！
     group.visible = cosmosVis > 0.003;
     if (!group.visible) return;
 
     mwMat.uniforms.uTime.value = t;
-    mwMat.uniforms.uVis.value = cosmosVis * (1.0 + wishBoost * 0.25);
+    mwMat.uniforms.uVis.value = cosmosVis * (1.0 + wishBoost * 0.25 + introSplendor * 0.22);
     warpMat.uniforms.uTime.value = t;
     warpMat.uniforms.uWarp.value = warpAmount;
     warpMat.uniforms.uVis.value = cosmosVis;
     hMat.uniforms.uTime.value = t;
-    hMat.uniforms.uVis.value = cosmosVis * (1.0 + wishBoost * 0.32);
+    hMat.uniforms.uIntroBoost.value = introSplendor;
+    hMat.uniforms.uVis.value = cosmosVis * (1.0 + wishBoost * 0.32 + introSplendor * 0.22);
     for (let i = 0; i < cloudSprites.length; i++) {
-      cloudSprites[i].mat.opacity = cloudSprites[i].baseOp * cosmosVis * (1.0 + wishBoost * 0.28);
+      const item = cloudSprites[i];
+      // 开场 00:00~04:50 增强蔷薇/冰青/香槟星云绚烂感，终章柔和收束凸显高定圣诞树！
+      const roleBoost = item.role >= 2 ? 1.0 + introSplendor * 0.65 : 1.0 + introSplendor * 0.32;
+      item.mat.opacity = item.baseOp * cosmosVis * roleBoost * (1.0 + wishBoost * 0.28);
     }
 
-    auroraMesh.visible = finaleVis > 0.004;
+    // 极光幕帘在终章优雅展开，并在开场 00:00~04:50 也以极柔和深空流光轻抚天穹！
+    const auroraAct = Math.max(finaleVis, introSplendor * 0.72);
+    auroraMesh.visible = auroraAct > 0.004;
     if (auroraMesh.visible) {
       auroraMat.uniforms.uTime.value = t;
-      auroraMat.uniforms.uVis.value = finaleVis * cosmosVis * (1.0 + wishBoost * 0.55);
+      auroraMat.uniforms.uVis.value = auroraAct * cosmosVis * (1.0 + wishBoost * 0.55);
     }
 
     bokehPoints.visible = finaleVis > 0.004;

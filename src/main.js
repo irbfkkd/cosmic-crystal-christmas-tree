@@ -130,23 +130,31 @@ const CinemaLensShader = {
         }
       }
 
-      // 电影广角光学弧形双层冲击波光丝（自带镜头微曲弧度 + 锐利中心星丝 + 边缘自然消隐，绝非僵硬平直紫横条！）
-      float edgeAtten = 0.55 + 0.45 * exp(-centered.x * centered.x * 5.2);
+      // 2.2 升级：棱镜幻彩弧形双层冲击波（冰青外缘 -> 炽钻白核心 -> 蔷薇紫晶内晕，彻底告别灰白呆板横带！）
+      float edgeAtten = 0.56 + 0.44 * exp(-centered.x * centered.x * 4.5);
       float curveShift = centered.x * centered.x * 0.055;
-      float shimmerX = 0.86 + 0.14 * sin(centered.x * 24.0);
+      float shimmerX = 0.85 + 0.15 * sin(centered.x * 26.0);
       if (uShockBandUpper > 0.002) {
         float yUp = 0.50 + uShockBandOffset - curveShift;
-        float coreUp = exp(-pow((vUv.y - yUp) * 58.0, 2.0));
-        float mistUp = exp(-pow((vUv.y - yUp) * 18.0, 2.0)) * 0.34;
-        vec3 upCol = mix(vec3(0.66, 0.78, 1.0), vec3(1.0), coreUp * 0.72);
-        col += upCol * (coreUp * 0.92 + mistUp) * edgeAtten * shimmerX * uShockBandUpper * 0.54;
+        float coreUp = exp(-pow((vUv.y - yUp) * 62.0, 2.0));
+        float cyanFringe = exp(-pow((vUv.y - (yUp + 0.011)) * 28.0, 2.0)) * 0.52;
+        float roseFringe = exp(-pow((vUv.y - (yUp - 0.012)) * 24.0, 2.0)) * 0.46;
+        vec3 upWave =
+          vec3(1.0, 0.99, 1.0) * coreUp * 0.96 +
+          vec3(0.32, 0.84, 1.0) * cyanFringe +
+          vec3(0.84, 0.52, 1.0) * roseFringe;
+        col += upWave * edgeAtten * shimmerX * uShockBandUpper * 0.62;
       }
       if (uShockBandLower > 0.002) {
         float yDn = 0.50 - uShockBandOffset + curveShift;
-        float coreDn = exp(-pow((vUv.y - yDn) * 52.0, 2.0));
-        float mistDn = exp(-pow((vUv.y - yDn) * 16.5, 2.0)) * 0.36;
-        vec3 dnCol = mix(vec3(0.70, 0.80, 1.0), vec3(1.0), coreDn * 0.72);
-        col += dnCol * (coreDn * 0.96 + mistDn) * edgeAtten * shimmerX * uShockBandLower * 0.58;
+        float coreDn = exp(-pow((vUv.y - yDn) * 56.0, 2.0));
+        float cyanFringe = exp(-pow((vUv.y - (yDn - 0.012)) * 26.0, 2.0)) * 0.54;
+        float roseFringe = exp(-pow((vUv.y - (yDn + 0.012)) * 24.0, 2.0)) * 0.48;
+        vec3 dnWave =
+          vec3(1.0, 0.99, 1.0) * coreDn * 0.98 +
+          vec3(0.34, 0.84, 1.0) * cyanFringe +
+          vec3(0.92, 0.50, 0.94) * roseFringe;
+        col += dnWave * edgeAtten * shimmerX * uShockBandLower * 0.64;
       }
 
       if (uCornerPrism > 0.002) {
@@ -177,7 +185,7 @@ const streakTex = createAnamorphicStreakTexture(512, 128);
 const sunburstTex = createSunburstTexture(512);
 const nebulaTex = createSilkNebulaTexture(256);
 
-const bigBang = createBigBangIntro({ starTex, streakTex, nebulaTex });
+const bigBang = createBigBangIntro({ starTex, glintTex, streakTex, nebulaTex });
 const backdrop = createCosmosBackdrop({ starTex, glintTex, nebulaTex });
 const vortex = createGalacticVortex({ starTex, glintTex, streakTex, nebulaTex });
 const tree = createCrystalTree({ starTex, glintTex });
@@ -702,8 +710,9 @@ function renderFrame(sceneT, clockT, dt) {
     if (dirty) applyAllPalettes();
   }
 
-  // 2. 相机与后期参数（开篇 00:00 即置身幽邃微光漫天星河，02:45 大爆炸瞬间全幕星河轰然绽放！）
-  const cosmosVis = lerp(0.46, 1.0, smoothstep(2.35, 3.25, sceneT));
+  // 2. 相机与后期参数（开篇 00:00 即置身绚烂璀璨漫天星河，02:45 大爆炸瞬间全幕星河轰然绽放！）
+  const cosmosVis = lerp(0.66, 1.0, smoothstep(2.15, 3.05, sceneT));
+  const introSplendor = 1.0 - smoothstep(4.65, 7.20, sceneT);
   const morph = smootherstep(6.75, 8.45, sceneT);
   const cam = sampleCamera(sceneT, clockT, dt);
 
@@ -756,7 +765,7 @@ function renderFrame(sceneT, clockT, dt) {
   const animT = frozenChapterT !== null ? sceneT : clockT;
   const finaleVis = smoothstep(12.6, 14.35, sceneT);
   bigBang.update(sceneT);
-  backdrop.update(animT, warpAmount, cosmosVis, wishFx.orbImpact, finaleVis);
+  backdrop.update(animT, warpAmount, cosmosVis, wishFx.orbImpact, finaleVis, introSplendor);
   vortex.update(sceneT, morph, cam.roll, wishFx.floorRippleR, wishFx.floorRippleStrength);
   tree.update(sceneT, morph, wishFx.treeWaveY, wishFx.treeWaveStrength);
   ribbons.update(sceneT, morph, wishFx.treeWaveY, wishFx.treeWaveStrength);

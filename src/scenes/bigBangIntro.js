@@ -9,14 +9,13 @@ import { clamp, createRNG, lerp, smoothstep } from '../timeline.js';
  * - 00:02.3 ~ 00:02.8 (shot_8):   电弧球瞬间引爆为巨型白紫放射毛刺冲击波星爆球 + 强水平闪光（配合全屏圆形彩虹晕环）
  * - 00:02.8 ~ 00:03.6 (shot_9~10): 360° 宇宙大爆炸星海爆射（3,400 道金/紫/白/蓝高速径向粒子流）+ 赤道银盘与上下双层水平冲击波光带扩散
  */
-export function createBigBangIntro({ starTex, streakTex, nebulaTex }) {
+export function createBigBangIntro({ starTex, glintTex, streakTex, nebulaTex }) {
   const group = new THREE.Group();
   const rand = createRNG(20260001);
   const scale = CONFIG.particleScale;
 
-  // ===== 0. 2.1 升级：00:00.0 ~ 00:02.6「漫天星河引力汇聚奇点」2,200 道螺旋星尘流丝 + 幽蓝星云吸积盘 =====
-  // 彻底告别死黑背景孤立白点，开场第 0.1 秒即置身浩瀚星河向奇点坍缩孕育的宇宙史诗感！
-  const infallCount = Math.round(2200 * scale);
+  // ===== 0. 2.2 升级：00:00.0 ~ 00:02.6「绚烂星河引力汇聚」2,600 道炫彩星尘 + 200 颗四芒钻星 + 6 道划空开场流星！ =====
+  const infallCount = Math.round(2600 * scale);
   const infMeta = new Float32Array(infallCount * 4); // x: baseR, y: baseAngle, z: speed, w: zSpread
   const infSeed = new Float32Array(infallCount * 3); // x: size, y: phase, z: colorSeed
   const infCol = new Float32Array(infallCount * 3);
@@ -24,26 +23,28 @@ export function createBigBangIntro({ starTex, streakTex, nebulaTex }) {
 
   const icPure = new THREE.Color('#ffffff');
   const icSapphire = new THREE.Color('#60a5fa');
-  const icCyan = new THREE.Color('#7dd3fc');
-  const icLav = new THREE.Color('#c4b5fd');
-  const icGold = new THREE.Color('#fde68a');
+  const icCyan = new THREE.Color('#38bdf8');
+  const icLav = new THREE.Color('#c084fc');
+  const icRose = new THREE.Color('#f472b6');
+  const icGold = new THREE.Color('#fde047');
 
   for (let i = 0; i < infallCount; i++) {
     const arm = i % 3;
     const u = Math.pow(rand(), 0.78);
-    const baseR = 0.65 + u * 8.6;
-    const armA = (arm / 3) * Math.PI * 2 + Math.log(baseR + 0.5) * 2.15 + (rand() + rand() - 1.0) * (0.35 + u * 0.55);
+    const baseR = 0.55 + u * 9.2;
+    const armA = (arm / 3) * Math.PI * 2 + Math.log(baseR + 0.5) * 2.15 + (rand() + rand() - 1.0) * (0.36 + u * 0.55);
     infMeta[i * 4] = baseR;
     infMeta[i * 4 + 1] = armA;
-    infMeta[i * 4 + 2] = 0.28 + rand() * 0.42;
-    infMeta[i * 4 + 3] = (rand() + rand() - 1.0) * (0.45 + u * 2.6);
+    infMeta[i * 4 + 2] = 0.28 + rand() * 0.44;
+    infMeta[i * 4 + 3] = (rand() + rand() - 1.0) * (0.45 + u * 2.8);
 
-    infSeed[i * 3] = 0.28 + Math.pow(rand(), 3.2) * 1.35;
+    infSeed[i * 3] = 0.30 + Math.pow(rand(), 3.0) * 1.48;
     infSeed[i * 3 + 1] = rand() * Math.PI * 2;
     infSeed[i * 3 + 2] = rand();
 
     const s = infSeed[i * 3 + 2];
-    const col = s < 0.34 ? icPure : s < 0.60 ? icSapphire : s < 0.76 ? icLav : s < 0.89 ? icCyan : icGold;
+    const col =
+      s < 0.26 ? icPure : s < 0.46 ? icCyan : s < 0.64 ? icSapphire : s < 0.78 ? icLav : s < 0.90 ? icGold : icRose;
     infCol[i * 3] = col.r;
     infCol[i * 3 + 1] = col.g;
     infCol[i * 3 + 2] = col.b;
@@ -121,6 +122,115 @@ export function createBigBangIntro({ starTex, streakTex, nebulaTex }) {
   infallRiver.renderOrder = 6;
   group.add(infallRiver);
 
+  // 200 颗随星河旋臂璀璨闪耀的四芒钻石亮星（赋予 00:00~02:60 珠宝星海级绚烂！）
+  const infGlintCount = Math.round(200 * Math.max(scale, 0.75));
+  const igMeta = new Float32Array(infGlintCount * 4);
+  const igSeed = new Float32Array(infGlintCount * 3);
+  const igCol = new Float32Array(infGlintCount * 3);
+  const igDummy = new Float32Array(infGlintCount * 3);
+  for (let i = 0; i < infGlintCount; i++) {
+    const arm = i % 3;
+    const u = Math.pow(rand(), 0.72);
+    const baseR = 0.8 + u * 8.4;
+    igMeta[i * 4] = baseR;
+    igMeta[i * 4 + 1] = (arm / 3) * Math.PI * 2 + Math.log(baseR + 0.5) * 2.15 + (rand() - 0.5) * 0.65;
+    igMeta[i * 4 + 2] = 0.24 + rand() * 0.36;
+    igMeta[i * 4 + 3] = (rand() - 0.5) * 2.2;
+    igSeed[i * 3] = 2.0 + Math.pow(rand(), 2.2) * 3.4;
+    igSeed[i * 3 + 1] = rand() * Math.PI * 2;
+    igSeed[i * 3 + 2] = rand();
+    const s = igSeed[i * 3 + 2];
+    const col = s < 0.34 ? icPure : s < 0.58 ? icCyan : s < 0.78 ? icGold : s < 0.90 ? icRose : icLav;
+    igCol[i * 3] = col.r;
+    igCol[i * 3 + 1] = col.g;
+    igCol[i * 3 + 2] = col.b;
+  }
+  const igGeo = new THREE.BufferGeometry();
+  igGeo.setAttribute('position', new THREE.BufferAttribute(igDummy, 3));
+  igGeo.setAttribute('aMeta', new THREE.BufferAttribute(igMeta, 4));
+  igGeo.setAttribute('aSeed', new THREE.BufferAttribute(igSeed, 3));
+  igGeo.setAttribute('color', new THREE.BufferAttribute(igCol, 3));
+  const igMat = new THREE.ShaderMaterial({
+    uniforms: {
+      uTime: { value: 0 },
+      uPull: { value: 0 },
+      uOpacity: { value: 0 },
+      uPixelRatio: { value: Math.min(window.devicePixelRatio, 1.5) },
+      uMap: { value: glintTex || starTex },
+    },
+    vertexShader: /* glsl */ `
+      attribute vec4 aMeta;
+      attribute vec3 aSeed;
+      uniform float uTime;
+      uniform float uPull;
+      uniform float uPixelRatio;
+      varying vec3 vColor;
+      varying float vAlpha;
+      void main() {
+        float cycle = fract(aSeed.z + uTime * aMeta.z * 0.22);
+        float pullFac = mix(1.0, 0.28, pow(uPull, 1.4));
+        float r = aMeta.x * (1.0 - cycle * 0.55) * pullFac + 0.16;
+        float ang = aMeta.y + uTime * (0.32 + 1.1 / (r + 0.5)) + uPull * 1.5;
+        float x = cos(ang) * r;
+        float yFlat = sin(ang) * r;
+        vec3 pos = vec3(x, yFlat * 0.66 + aMeta.w * 0.24, yFlat * 0.34 - aMeta.w * 0.55);
+        vec4 mvPosition = modelViewMatrix * vec4(pos, 1.0);
+        float tw = 0.42 + 0.58 * pow(0.5 + 0.5 * sin(uTime * (3.2 + aSeed.z * 4.0) + aSeed.y), 1.8);
+        float env = smoothstep(0.0, 0.14, cycle) * smoothstep(1.0, 0.78, cycle);
+        vColor = color * (1.15 + tw * 0.45);
+        vAlpha = tw * env * 0.92;
+        gl_PointSize = clamp(aSeed.x * (0.75 + tw * 0.4) * uPixelRatio * (38.0 / max(-mvPosition.z, 1.4)), 2.0, 34.0);
+        gl_Position = projectionMatrix * mvPosition;
+      }
+    `,
+    fragmentShader: /* glsl */ `
+      uniform sampler2D uMap;
+      uniform float uOpacity;
+      varying vec3 vColor;
+      varying float vAlpha;
+      void main() {
+        if (uOpacity <= 0.004 || vAlpha <= 0.004) discard;
+        vec4 tex = texture2D(uMap, gl_PointCoord);
+        if (tex.a < 0.015) discard;
+        gl_FragColor = vec4(vColor, tex.a * vAlpha * uOpacity);
+      }
+    `,
+    vertexColors: true,
+    transparent: true,
+    blending: THREE.AdditiveBlending,
+    depthWrite: false,
+  });
+  const infallGlints = new THREE.Points(igGeo, igMat);
+  infallGlints.frustumCulled = false;
+  infallGlints.renderOrder = 7;
+  group.add(infallGlints);
+
+  // 6 道于 00:00.4 ~ 00:04.3 优雅划破天幕的开场深空流星（让前 4 秒星空活起来！）
+  const introMeteorDefs = [
+    { t0: 0.35, dur: 1.05, sx: 6.2, sy: 3.4, ex: -1.8, ey: 0.6, z: -5.5, col: '#bae6fd' },
+    { t0: 0.95, dur: 1.10, sx: -5.8, sy: 2.9, ex: 1.4, ey: -0.4, z: -6.2, col: '#fde68a' },
+    { t0: 1.65, dur: 0.95, sx: 5.5, sy: -2.4, ex: -1.2, ey: 0.4, z: -5.8, col: '#f9a8d4' },
+    { t0: 2.85, dur: 0.95, sx: -6.4, sy: 3.6, ex: 2.4, ey: 1.2, z: -6.5, col: '#7dd3fc' },
+    { t0: 3.25, dur: 0.90, sx: 6.8, sy: 3.2, ex: -1.5, ey: 0.8, z: -6.0, col: '#fde68a' },
+    { t0: 3.60, dur: 0.85, sx: -5.4, sy: -2.2, ex: 3.2, ey: -0.6, z: -6.2, col: '#e879f9' },
+  ];
+  const introMeteors = introMeteorDefs.map((def) => {
+    const mat = new THREE.SpriteMaterial({
+      map: streakTex,
+      color: new THREE.Color(def.col),
+      transparent: true,
+      opacity: 0,
+      blending: THREE.AdditiveBlending,
+      depthWrite: false,
+    });
+    mat.rotation = Math.atan2(def.ey - def.sy, def.ex - def.sx);
+    const sp = new THREE.Sprite(mat);
+    sp.visible = false;
+    sp.renderOrder = 8;
+    group.add(sp);
+    return { ...def, sp, mat };
+  });
+
   // 奇点周围缓缓旋聚的幽邃宝蓝-月光紫星云吸积雾晕（+ 2.6s 大爆炸时瞬间化为星河云爆！）
   const genesisNebulaGeo = new THREE.PlaneGeometry(11.5, 11.5);
   const genesisNebulaMat = new THREE.ShaderMaterial({
@@ -183,18 +293,20 @@ export function createBigBangIntro({ starTex, streakTex, nebulaTex }) {
         float radEnv = exp(-r * r * mix(4.2, 1.55, uExpand)) * smoothstep(0.98, 0.25, r);
         float shockRing = exp(-pow((r - mix(0.18, 0.78, uExpand)) * 6.5, 2.0)) * uExpand * (0.45 + 0.55 * n2);
 
-        vec3 sapphire = vec3(0.16, 0.34, 0.88);
-        vec3 amethyst = vec3(0.50, 0.36, 0.96);
-        vec3 cyanIce = vec3(0.38, 0.80, 1.0);
-        vec3 goldSpark = vec3(1.0, 0.86, 0.55);
+        vec3 sapphire = vec3(0.18, 0.40, 0.96);
+        vec3 amethyst = vec3(0.62, 0.36, 0.98);
+        vec3 roseNeb = vec3(0.94, 0.44, 0.84);
+        vec3 cyanIce = vec3(0.32, 0.86, 1.0);
+        vec3 goldSpark = vec3(1.0, 0.86, 0.52);
 
-        vec3 col = mix(sapphire, amethyst, smoothstep(0.25, 0.78, n2));
-        col = mix(col, cyanIce, arm * n1 * 0.65);
-        col = mix(col, goldSpark, shockRing * 0.55);
+        vec3 col = mix(sapphire, amethyst, smoothstep(0.22, 0.76, n2));
+        col = mix(col, roseNeb, pow(n2 * (1.0 - n1), 1.4) * 1.35);
+        col = mix(col, cyanIce, arm * n1 * 0.72);
+        col = mix(col, goldSpark, shockRing * 0.65 + exp(-r * r * 14.0) * 0.45);
 
-        float alpha = (radEnv * (0.28 + arm * 0.48) * n1 + shockRing * 0.45) * uOpacity;
+        float alpha = (radEnv * (0.34 + arm * 0.56) * n1 + shockRing * 0.50) * uOpacity;
         if (alpha < 0.003) discard;
-        gl_FragColor = vec4(col * (1.1 + uExpand * 0.45), clamp(alpha, 0.0, 0.88));
+        gl_FragColor = vec4(col * (1.22 + uExpand * 0.45), clamp(alpha, 0.0, 0.92));
       }
     `,
     transparent: true,
@@ -757,20 +869,39 @@ export function createBigBangIntro({ starTex, streakTex, nebulaTex }) {
   }
 
   function update(t) {
-    // 仅在 0.00s ~ 4.15s 活跃，之后完全隐藏零性能开销！
-    const active = t < 4.15;
+    // 0.00s ~ 4.55s 活跃（含 03:20~04:45 划空流星），之后完全隐藏零性能开销！
+    const active = t < 4.55;
     group.visible = active;
     if (!active) return;
 
-    // 0. 00:00.0 ~ 00:03.65 漫天星河引力汇聚奇点 + 大爆炸体积星云扩散！
-    const infallFadeIn = smoothstep(0.0, 0.55, t);
+    // 0. 00:00.0 ~ 00:03.2 漫天炫彩星河引力汇聚奇点 + 200 颗四芒钻星 + 6 道开场流星！
+    const infallFadeIn = smoothstep(0.0, 0.45, t);
     const infallFadeOut = 1.0 - smoothstep(2.45, 2.95, t);
     const infallVis = infallFadeIn * infallFadeOut;
     infallRiver.visible = infallVis > 0.003;
+    infallGlints.visible = infallVis > 0.003;
     if (infallRiver.visible) {
+      const pull = smoothstep(0.35, 2.45, t);
       infMat.uniforms.uTime.value = t;
-      infMat.uniforms.uPull.value = smoothstep(0.35, 2.45, t);
-      infMat.uniforms.uOpacity.value = infallVis * 0.92;
+      infMat.uniforms.uPull.value = pull;
+      infMat.uniforms.uOpacity.value = infallVis * 0.96;
+      igMat.uniforms.uTime.value = t;
+      igMat.uniforms.uPull.value = pull;
+      igMat.uniforms.uOpacity.value = infallVis * 0.95;
+    }
+
+    for (let i = 0; i < introMeteors.length; i++) {
+      const m = introMeteors[i];
+      const p = (t - m.t0) / m.dur;
+      if (p > 0.0 && p < 1.0) {
+        m.sp.visible = true;
+        m.sp.position.set(lerp(m.sx, m.ex, p), lerp(m.sy, m.ey, p), m.z);
+        const env = Math.sin(p * Math.PI);
+        m.sp.scale.set(lerp(1.6, 4.4, env), 0.13, 1);
+        m.mat.opacity = env * 0.90;
+      } else {
+        m.sp.visible = false;
+      }
     }
 
     const genNebIn = smoothstep(0.0, 0.75, t);
@@ -845,7 +976,9 @@ export function createBigBangIntro({ starTex, streakTex, nebulaTex }) {
 
   function onResize(width, height) {
     burstMat.uniforms.uAspect.value = width / Math.max(height, 1);
-    infMat.uniforms.uPixelRatio.value = Math.min(window.devicePixelRatio, 1.5);
+    const pr = Math.min(window.devicePixelRatio, 1.5);
+    infMat.uniforms.uPixelRatio.value = pr;
+    igMat.uniforms.uPixelRatio.value = pr;
   }
 
   return { group, update, onResize };
