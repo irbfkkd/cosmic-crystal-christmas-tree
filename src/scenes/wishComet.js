@@ -20,7 +20,7 @@ export function createWishComet({ starTex, glintTex, streakTex }) {
 
   // ===== 1. 活跃飞行中的许愿彗星（升级为面向镜头 3D 体积锥形发光彗尾丝带 + 120 颗碎星尾迹！） =====
   const activeComets = [];
-  const MAX_COMETS = 4;
+  const MAX_COMETS = 6;
   const TRAIL_SEGS = 48;
 
   function createCometSlot() {
@@ -313,9 +313,83 @@ export function createWishComet({ starTex, glintTex, streakTex }) {
     slot.sprite.visible = false;
   }
 
+  // ===== 5. 2.0 升级：3D 光标微光星尘拖尾（200 颗环形缓冲微粒，轻移鼠标化作极细腻仙女霜尘！） =====
+  const CURSOR_SPARK_COUNT = 200;
+  const csPos = new Float32Array(CURSOR_SPARK_COUNT * 3);
+  const csVel = new Float32Array(CURSOR_SPARK_COUNT * 3);
+  const csLife = new Float32Array(CURSOR_SPARK_COUNT * 3); // x: age, y: maxAge, z: size
+  for (let i = 0; i < CURSOR_SPARK_COUNT; i++) {
+    csLife[i * 3] = 99.0;
+    csLife[i * 3 + 1] = 1.0;
+    csLife[i * 3 + 2] = 0.0;
+  }
+  const csGeo = new THREE.BufferGeometry();
+  csGeo.setAttribute('position', new THREE.BufferAttribute(csPos, 3));
+  csGeo.setAttribute('aLife', new THREE.BufferAttribute(csLife, 3));
+  const csMat = new THREE.ShaderMaterial({
+    uniforms: {
+      uColor: { value: tintColor.clone() },
+      uPixelRatio: { value: Math.min(window.devicePixelRatio, 1.5) },
+      uMap: { value: starTex },
+    },
+    vertexShader: /* glsl */ `
+      attribute vec3 aLife;
+      uniform float uPixelRatio;
+      varying float vAlpha;
+      void main() {
+        float norm = aLife.x / max(aLife.y, 0.01);
+        if (norm >= 1.0 || aLife.z <= 0.001) {
+          gl_Position = vec4(2.0, 2.0, 2.0, 1.0);
+          vAlpha = 0.0;
+          return;
+        }
+        vAlpha = smoothstep(0.0, 0.14, norm) * pow(1.0 - norm, 1.65) * 0.82;
+        vec4 mvPosition = modelViewMatrix * vec4(position, 1.0);
+        gl_PointSize = clamp(aLife.z * (1.0 - norm * 0.45) * uPixelRatio * (30.0 / max(-mvPosition.z, 1.0)), 1.0, 11.0);
+        gl_Position = projectionMatrix * mvPosition;
+      }
+    `,
+    fragmentShader: /* glsl */ `
+      uniform sampler2D uMap;
+      uniform vec3 uColor;
+      varying float vAlpha;
+      void main() {
+        if (vAlpha <= 0.005) discard;
+        vec4 tex = texture2D(uMap, gl_PointCoord);
+        if (tex.a < 0.015) discard;
+        vec3 col = mix(uColor, vec3(1.0), tex.r * 0.72);
+        gl_FragColor = vec4(col * 1.25, tex.a * vAlpha);
+      }
+    `,
+    transparent: true,
+    blending: THREE.AdditiveBlending,
+    depthWrite: false,
+  });
+  const cursorSparks = new THREE.Points(csGeo, csMat);
+  cursorSparks.frustumCulled = false;
+  cursorSparks.renderOrder = 14;
+  group.add(cursorSparks);
+  let csCursor = 0;
+  let csHasLive = false;
+
+  // ===== 6. 2.0 升级：长按蓄力超新星奇点（按住夜空 0.35s+ 凝聚星光核心，松手释放双螺旋皇家超新星许愿！） =====
+  const chargeCoreMat = new THREE.SpriteMaterial({
+    map: glintTex,
+    color: tintColor.clone(),
+    transparent: true,
+    opacity: 0,
+    blending: THREE.AdditiveBlending,
+    depthWrite: false,
+  });
+  const chargeCore = new THREE.Sprite(chargeCoreMat);
+  chargeCore.visible = false;
+  chargeCore.renderOrder = 15;
+  group.add(chargeCore);
+
   // 五重联动能量状态
   let impactClock = 99.0;
   let impactActive = false;
+  let impactPower = 1.0;
 
   const raycaster = new THREE.Raycaster();
   const ndc = new THREE.Vector2();
@@ -336,18 +410,24 @@ export function createWishComet({ starTex, glintTex, streakTex }) {
     return target;
   }
 
-  function launchFromWorld(startPos, onImpact = null) {
+  function launchFromWorld(startPos, onImpact = null, opts = {}) {
     const slot = activeComets.find((c) => !c.active) || activeComets[0];
     slot.active = true;
     slot.elapsed = 0;
-    slot.duration = 1.05;
+    slot.duration = opts.duration || 1.05;
     slot.impacted = false;
     slot.onImpact = onImpact;
+    slot.isGrand = Boolean(opts.isGrand);
 
     slot.p0.copy(startPos);
-    const sideSign = startPos.x >= 0 ? 1 : -1;
-    slot.p1.set(startPos.x * 0.92 + sideSign * 1.4, Math.max(startPos.y + 1.8, 3.8), startPos.z + 1.6);
-    slot.p2.set(sideSign * 1.15, 8.15, 1.35);
+    const sideSign = opts.sideSign || (startPos.x >= 0 ? 1 : -1);
+    const arcBoost = opts.isGrand ? 1.55 : 1.0;
+    slot.p1.set(
+      startPos.x * 0.90 + sideSign * 1.45 * arcBoost,
+      Math.max(startPos.y + 1.85, 3.85),
+      startPos.z + 1.65 * arcBoost
+    );
+    slot.p2.set(sideSign * 1.25 * arcBoost, 8.25, 1.45);
     slot.p3.copy(ORB_TARGET);
 
     // 初始化体积丝带全部在起点
@@ -371,21 +451,101 @@ export function createWishComet({ starTex, glintTex, streakTex }) {
     slot.wakeMat.uniforms.uColor.value.copy(tintColor);
   }
 
-  function launchFromClient(clientX, clientY, camera, onImpact = null) {
+  function projectClientToWorld(clientX, clientY, camera, out) {
     ndc.x = (clientX / Math.max(window.innerWidth, 1)) * 2 - 1;
     ndc.y = -(clientY / Math.max(window.innerHeight, 1)) * 2 + 1;
     raycaster.setFromCamera(ndc, camera);
-    // 让点击平面始终正对当前轨道相机，无论 360° 转到哪个角度点击都自然精准！
     const camDir = new THREE.Vector3();
     camera.getWorldDirection(camDir);
     hitPlane.setFromNormalAndCoplanarPoint(camDir.negate(), new THREE.Vector3(0, 3.2, 0));
-    if (!raycaster.ray.intersectPlane(hitPlane, hitWorld)) {
-      hitWorld.set(ndc.x * 4.2, 3.2 + ndc.y * 2.8, 1.2);
+    if (!raycaster.ray.intersectPlane(hitPlane, out)) {
+      out.set(ndc.x * 4.2, 3.2 + ndc.y * 2.8, 1.2);
     }
-    hitWorld.x = clamp(hitWorld.x, -6.2, 6.2);
-    hitWorld.y = clamp(hitWorld.y, 0.5, 7.6);
-    hitWorld.z = clamp(hitWorld.z, -5.5, 5.5);
+    out.x = clamp(out.x, -6.4, 6.4);
+    out.y = clamp(out.y, 0.45, 7.8);
+    out.z = clamp(out.z, -5.5, 5.5);
+    return out;
+  }
+
+  function launchFromClient(clientX, clientY, camera, onImpact = null) {
+    projectClientToWorld(clientX, clientY, camera, hitWorld);
     launchFromWorld(hitWorld, onImpact);
+  }
+
+  function launchGrandFromClient(clientX, clientY, camera, onImpact = null) {
+    projectClientToWorld(clientX, clientY, camera, hitWorld);
+    const pA = hitWorld.clone();
+    const pB = hitWorld.clone();
+    // 释放左右双螺旋皇家超新星双子彗星，交错飞吻树顶星云天球！
+    launchFromWorld(pA, onImpact, { sideSign: 1, duration: 1.12, isGrand: true });
+    launchFromWorld(pB, null, { sideSign: -1, duration: 1.18, isGrand: true });
+    // 同时爆发一团璀璨微星烟花
+    for (let i = 0; i < 18; i++) {
+      const idx = csCursor;
+      csCursor = (csCursor + 1) % CURSOR_SPARK_COUNT;
+      const ang = (i / 18) * Math.PI * 2 + Math.random() * 0.3;
+      const spd = 0.7 + Math.random() * 1.4;
+      csPos[idx * 3] = hitWorld.x;
+      csPos[idx * 3 + 1] = hitWorld.y;
+      csPos[idx * 3 + 2] = hitWorld.z;
+      csVel[idx * 3] = Math.cos(ang) * spd;
+      csVel[idx * 3 + 1] = Math.sin(ang) * spd + 0.35;
+      csVel[idx * 3 + 2] = (Math.random() - 0.5) * 0.8;
+      csLife[idx * 3] = 0.0;
+      csLife[idx * 3 + 1] = 0.75 + Math.random() * 0.45;
+      csLife[idx * 3 + 2] = 0.75 + Math.random() * 0.85;
+    }
+    csHasLive = true;
+  }
+
+  function emitCursorStar(clientX, clientY, camera, burst = 2) {
+    if (!camera) return;
+    projectClientToWorld(clientX, clientY, camera, hitWorld);
+    for (let i = 0; i < burst; i++) {
+      const idx = csCursor;
+      csCursor = (csCursor + 1) % CURSOR_SPARK_COUNT;
+      csPos[idx * 3] = hitWorld.x + (Math.random() - 0.5) * 0.14;
+      csPos[idx * 3 + 1] = hitWorld.y + (Math.random() - 0.5) * 0.14;
+      csPos[idx * 3 + 2] = hitWorld.z + (Math.random() - 0.5) * 0.14;
+      csVel[idx * 3] = (Math.random() - 0.5) * 0.24;
+      csVel[idx * 3 + 1] = 0.18 + Math.random() * 0.28;
+      csVel[idx * 3 + 2] = (Math.random() - 0.5) * 0.18;
+      csLife[idx * 3] = 0.0;
+      csLife[idx * 3 + 1] = 0.65 + Math.random() * 0.45;
+      csLife[idx * 3 + 2] = 0.38 + Math.random() * 0.62;
+    }
+    csHasLive = true;
+  }
+
+  function setChargeState(active, clientX, clientY, camera, charge01 = 0) {
+    if (!active || charge01 <= 0.04 || !camera) {
+      chargeCore.visible = false;
+      return;
+    }
+    projectClientToWorld(clientX, clientY, camera, hitWorld);
+    chargeCore.visible = true;
+    chargeCore.position.copy(hitWorld);
+    const s = lerp(0.45, 2.15, charge01);
+    chargeCore.scale.set(s, s, 1);
+    chargeCoreMat.opacity = clamp(charge01 * 0.95, 0, 0.98);
+    chargeCoreMat.rotation = charge01 * 4.5;
+    // 蓄力时向指尖微吸星尘
+    if (Math.random() < 0.55) {
+      const idx = csCursor;
+      csCursor = (csCursor + 1) % CURSOR_SPARK_COUNT;
+      const ang = Math.random() * Math.PI * 2;
+      const dist = 0.45 + Math.random() * 0.55;
+      csPos[idx * 3] = hitWorld.x + Math.cos(ang) * dist;
+      csPos[idx * 3 + 1] = hitWorld.y + Math.sin(ang) * dist;
+      csPos[idx * 3 + 2] = hitWorld.z;
+      csVel[idx * 3] = -Math.cos(ang) * dist * 2.2;
+      csVel[idx * 3 + 1] = -Math.sin(ang) * dist * 2.2;
+      csVel[idx * 3 + 2] = 0;
+      csLife[idx * 3] = 0.0;
+      csLife[idx * 3 + 1] = 0.42;
+      csLife[idx * 3 + 2] = 0.45 + charge01 * 0.6;
+      csHasLive = true;
+    }
   }
 
   function launchScenic(onImpact = null) {
@@ -401,6 +561,8 @@ export function createWishComet({ starTex, glintTex, streakTex }) {
   function setTintColor(col) {
     tintColor.copy(col);
     impactRingMat.uniforms.uColor.value.copy(col);
+    csMat.uniforms.uColor.value.copy(col);
+    chargeCoreMat.color.copy(col);
     for (const l of lanterns) {
       if (l.active) l.mat.color.copy(col);
     }
@@ -485,6 +647,7 @@ export function createWishComet({ starTex, glintTex, streakTex }) {
         c.impacted = true;
         impactActive = true;
         impactClock = 0.0;
+        impactPower = c.isGrand ? 1.45 : 1.0;
         wishCount.value++;
 
         // 点亮一颗新的永久环绕守护许愿星灯
@@ -494,12 +657,16 @@ export function createWishComet({ starTex, glintTex, streakTex }) {
         lantern.mat.color.copy(tintColor);
         lantern.sprite.visible = true;
 
-        // 划落双子流星！
+        // 划落双子流星（长按双螺旋超新星许愿更触发四连流星雨！）
         spawnMeteor(0.0, true);
-        spawnMeteor(0.26, false);
+        spawnMeteor(0.24, false);
+        if (c.isGrand) {
+          spawnMeteor(0.46, true);
+          spawnMeteor(0.72, false);
+        }
 
         if (typeof c.onImpact === 'function') {
-          c.onImpact(wishCount.value);
+          c.onImpact(wishCount.value, c.isGrand);
         }
       }
 
@@ -520,11 +687,11 @@ export function createWishComet({ starTex, glintTex, streakTex }) {
       impactClock += dt;
       // 天球脉动 & 3D 冲击波光环（0.0s ~ 1.45s）
       const ringP = clamp(impactClock / 1.35, 0, 1);
-      orbImpact = Math.exp(-impactClock * 2.4) * clamp(impactClock / 0.08, 0, 1);
+      orbImpact = Math.exp(-impactClock * 2.3) * clamp(impactClock / 0.08, 0, 1) * impactPower;
       impactRing.visible = ringP < 1.0;
       if (impactRing.visible && camera) {
         impactRing.quaternion.copy(camera.quaternion);
-        const rs = lerp(0.95, 5.2, 1.0 - Math.pow(1.0 - ringP, 2.5));
+        const rs = lerp(0.95, 5.2 * Math.min(impactPower, 1.28), 1.0 - Math.pow(1.0 - ringP, 2.5));
         impactRing.scale.setScalar(rs);
         impactRingMat.uniforms.uOpacity.value = Math.pow(1.0 - ringP, 1.8) * 0.95;
       }
@@ -533,14 +700,14 @@ export function createWishComet({ starTex, glintTex, streakTex }) {
       const treeP = clamp((impactClock - 0.04) / 1.42, 0, 1);
       if (treeP > 0 && treeP < 1) {
         treeWaveY = lerp(6.95, -0.35, treeP);
-        treeWaveStrength = Math.sin(treeP * Math.PI) * 1.15;
+        treeWaveStrength = Math.sin(treeP * Math.PI) * 1.15 * Math.min(impactPower, 1.32);
       }
 
       // 树底 34,000 颗银河星毯双层引力波涟漪（1.05s ~ 3.05s，从 r = 0 扩散至 r = 9.4）
       const floorP = clamp((impactClock - 0.95) / 1.95, 0, 1);
       if (floorP > 0 && floorP < 1) {
         floorRippleR = lerp(0.2, 9.4, Math.pow(floorP, 0.85));
-        floorRippleStrength = Math.sin(floorP * Math.PI) * (1.0 - floorP * 0.35);
+        floorRippleStrength = Math.sin(floorP * Math.PI) * (1.0 - floorP * 0.35) * Math.min(impactPower, 1.35);
       }
 
       if (impactClock > 3.2) {
@@ -589,6 +756,27 @@ export function createWishComet({ starTex, glintTex, streakTex }) {
       m.mat.opacity = env * 0.85;
     }
 
+    // 5. 更新 3D 光标星尘拖尾
+    if (csHasLive) {
+      let anyAlive = false;
+      for (let i = 0; i < CURSOR_SPARK_COUNT; i++) {
+        const age = csLife[i * 3];
+        const maxAge = csLife[i * 3 + 1];
+        if (age < maxAge) {
+          csLife[i * 3] = age + dt;
+          csPos[i * 3] += csVel[i * 3] * dt;
+          csPos[i * 3 + 1] += csVel[i * 3 + 1] * dt;
+          csPos[i * 3 + 2] += csVel[i * 3 + 2] * dt;
+          csVel[i * 3] *= 0.97;
+          csVel[i * 3 + 1] *= 0.97;
+          if (age + dt < maxAge) anyAlive = true;
+        }
+      }
+      csHasLive = anyAlive;
+      csGeo.attributes.position.needsUpdate = true;
+      csGeo.attributes.aLife.needsUpdate = true;
+    }
+
     return {
       orbImpact,
       treeWaveY,
@@ -614,6 +802,7 @@ export function createWishComet({ starTex, glintTex, streakTex }) {
 
   function onResize() {
     const pr = Math.min(window.devicePixelRatio, 1.5);
+    csMat.uniforms.uPixelRatio.value = pr;
     for (const c of activeComets) {
       c.wakeMat.uniforms.uPixelRatio.value = pr;
     }
@@ -622,7 +811,10 @@ export function createWishComet({ starTex, glintTex, streakTex }) {
   return {
     group,
     launchFromClient,
+    launchGrandFromClient,
     launchScenic,
+    emitCursorStar,
+    setChargeState,
     setTintColor,
     clearLanterns,
     getWishCount: () => wishCount.value,

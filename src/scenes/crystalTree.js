@@ -680,6 +680,153 @@ export function createCrystalTree({ starTex, glintTex }) {
   jewelGlints.renderOrder = 6;
   group.add(jewelGlints);
 
+  // =========================================================================
+  // 5. 2.0 升级：340 枚真 3D 切面巴卡拉钻晶枝间垂坠（精准镶嵌七层枝翼，360° 环游真实多面钻光闪烁！）
+  // =========================================================================
+  const prismCount = Math.round(340 * Math.max(scale, 0.72));
+  const prismGeo = new THREE.OctahedronGeometry(0.036, 0);
+  prismGeo.scale(0.64, 1.72, 0.64);
+  prismGeo.computeVertexNormals();
+
+  const prPos = new Float32Array(prismCount * 3);
+  const prMeta = new Float32Array(prismCount * 4); // x: scale, y: phase, z: spinSpeed, w: rimBias
+  for (let i = 0; i < prismCount; i++) {
+    // 全部精准镶嵌在七层枝翼尖端与晶丝之间，零突兀悬浮块，宛如高定巴卡拉水晶垂饰！
+    const tSpec = pickTier();
+    const v = 0.34 + rand() * 0.62;
+    const rBase = lerp(tSpec.rTop, tSpec.rBot, Math.pow(v, 1.54));
+    const yBase = lerp(tSpec.yTop, tSpec.yBot, Math.pow(v, 0.88));
+    const th = rand() * Math.PI * 2;
+    const wingMod =
+      0.078 * Math.sin(th * (tSpec.wings * 0.5) + tSpec.seed) +
+      0.045 * Math.cos(th * (tSpec.wings * 0.9) - tSpec.seed * 1.5);
+    const r = rBase * (1.0 + wingMod * Math.pow(v, 1.25)) * (0.76 + rand() * 0.22);
+    prPos[i * 3] = Math.cos(th) * r;
+    prPos[i * 3 + 1] = Math.max(0.32, yBase + Math.pow(v, 2.3) * 0.14 - 0.03);
+    prPos[i * 3 + 2] = Math.sin(th) * r;
+    prMeta[i * 4] = 0.48 + Math.pow(rand(), 2.2) * 0.72;
+    prMeta[i * 4 + 1] = rand() * Math.PI * 2;
+    prMeta[i * 4 + 2] = (rand() < 0.5 ? 1 : -1) * (0.7 + rand() * 1.6);
+    prMeta[i * 4 + 3] = v;
+  }
+
+  prismGeo.setAttribute('aInstPos', new THREE.InstancedBufferAttribute(prPos, 3));
+  prismGeo.setAttribute('aInstMeta', new THREE.InstancedBufferAttribute(prMeta, 4));
+
+  const prismMat = new THREE.ShaderMaterial({
+    uniforms: {
+      uTime: { value: 0 },
+      uVis: { value: 0 },
+      uColMid: { value: new THREE.Color('#adb7fa') },
+      uColEdge: { value: new THREE.Color('#7dd3fc') },
+      uWishCol: { value: new THREE.Color('#fde68a') },
+      uWishWaveY: { value: 9.0 },
+      uWishStrength: { value: 0.0 },
+    },
+    vertexShader: /* glsl */ `
+      attribute vec3 aInstPos;
+      attribute vec4 aInstMeta;
+
+      uniform float uTime;
+      varying vec3 vNormalW;
+      varying vec3 vViewDir;
+      varying vec3 vWorldPos;
+      varying float vPhase;
+      varying float vIsFloat;
+
+      void main() {
+        vPhase = aInstMeta.y;
+        vIsFloat = aInstMeta.w;
+
+        // 每枚切面钻晶独立自转并微微摇曳，折射出真实多面宝石火彩！
+        float spin = uTime * aInstMeta.z + aInstMeta.y;
+        float cs = cos(spin);
+        float ss = sin(spin);
+        float tilt = sin(uTime * 1.3 + aInstMeta.y) * 0.16;
+        float ct = cos(tilt);
+        float st = sin(tilt);
+
+        vec3 p = position * aInstMeta.x;
+        // 先自转 Y，再微倾 Z
+        vec3 pRot = vec3(p.x * cs - p.z * ss, p.y, p.x * ss + p.z * cs);
+        pRot = vec3(pRot.x * ct - pRot.y * st, pRot.x * st + pRot.y * ct, pRot.z);
+
+        vec3 nRot = vec3(normal.x * cs - normal.z * ss, normal.y, normal.x * ss + normal.z * cs);
+        nRot = vec3(nRot.x * ct - nRot.y * st, nRot.x * st + nRot.y * ct, nRot.z);
+
+        vec3 instOrigin = aInstPos;
+        instOrigin.y += sin(uTime * 2.1 + aInstMeta.y) * 0.02;
+
+        vec4 wp = modelMatrix * vec4(instOrigin + pRot, 1.0);
+        vWorldPos = wp.xyz;
+        vNormalW = normalize(mat3(modelMatrix) * nRot);
+        vViewDir = normalize(cameraPosition - wp.xyz);
+        gl_Position = projectionMatrix * viewMatrix * wp;
+      }
+    `,
+    fragmentShader: /* glsl */ `
+      uniform float uTime;
+      uniform float uVis;
+      uniform vec3 uColMid;
+      uniform vec3 uColEdge;
+      uniform vec3 uWishCol;
+      uniform float uWishWaveY;
+      uniform float uWishStrength;
+
+      varying vec3 vNormalW;
+      varying vec3 vViewDir;
+      varying vec3 vWorldPos;
+      varying float vPhase;
+      varying float vIsFloat;
+
+      void main() {
+        if (uVis <= 0.004) discard;
+        vec3 N = normalize(vNormalW);
+        vec3 V = normalize(vViewDir);
+        float ndotv = abs(dot(N, V));
+        float fresnel = pow(1.0 - ndotv, 2.2);
+
+        // 双主光源切面高光（树顶天球顶光 + 镜头侧前方冷钻高光），360° 环游时切面真实闪耀！
+        vec3 L1 = normalize(vec3(0.0, 7.26, 0.0) - vWorldPos);
+        vec3 L2 = normalize(vec3(0.45, 0.55, 0.75));
+        float spec1 = pow(max(dot(reflect(-L1, N), V), 0.0), 20.0);
+        float spec2 = pow(max(dot(reflect(-L2, N), V), 0.0), 28.0);
+        float facetLit = 0.25 + 0.75 * max(dot(N, L1), 0.0);
+
+        // 真实钻石色散虹彩（高定施华洛世奇微棱镜火彩）
+        float dispAngle = dot(N, V) * 6.0 + vPhase + uTime * 1.4;
+        vec3 rainbowFire = vec3(
+          0.55 + 0.45 * sin(dispAngle),
+          0.55 + 0.45 * sin(dispAngle + 2.094),
+          0.55 + 0.45 * sin(dispAngle + 4.188)
+        );
+
+        float wishBand = exp(-pow((vWorldPos.y - uWishWaveY) * 1.1, 2.0)) * uWishStrength;
+        vec3 baseGlass = mix(uColMid, uColEdge, fresnel * 0.7);
+        vec3 col = baseGlass * facetLit + rainbowFire * fresnel * 0.65;
+        col += vec3(1.0, 0.99, 0.96) * (spec1 * 1.25 + spec2 * 1.45);
+        col = mix(col, mix(uWishCol, vec3(1.0), 0.45), clamp(wishBand * 0.85, 0.0, 0.92));
+
+        float tw = 0.48 + 0.52 * pow(0.5 + 0.5 * sin(uTime * 3.4 + vPhase), 2.0);
+        float alpha = (0.14 + fresnel * 0.42 + spec1 * 0.72 + spec2 * 0.88 + wishBand * 0.48) * tw * uVis;
+        if (alpha < 0.005) discard;
+        gl_FragColor = vec4(col * (1.22 + wishBand * 0.55), clamp(alpha, 0.0, 0.98));
+      }
+    `,
+    transparent: true,
+    blending: THREE.AdditiveBlending,
+    depthWrite: false,
+    side: THREE.DoubleSide,
+  });
+
+  const crystalPrisms = new THREE.InstancedMesh(prismGeo, prismMat, prismCount);
+  const identMat = new THREE.Matrix4();
+  for (let i = 0; i < prismCount; i++) crystalPrisms.setMatrixAt(i, identMat);
+  crystalPrisms.instanceMatrix.needsUpdate = true;
+  crystalPrisms.frustumCulled = false;
+  crystalPrisms.renderOrder = 6;
+  group.add(crystalPrisms);
+
   function applyPalette(palette, isDefaultOpal = true) {
     canopyMat.uniforms.uDeepCol.value.copy(palette.canopyDeep);
     canopyMat.uniforms.uMidCol.value.copy(palette.canopyMid);
@@ -690,6 +837,9 @@ export function createCrystalTree({ starTex, glintTex }) {
     pMat.uniforms.uThemeMix.value = isDefaultOpal ? 0.0 : 0.62;
     pMat.uniforms.uWishCol.value.copy(palette.wishTint);
     gMat.uniforms.uWishCol.value.copy(palette.wishTint);
+    prismMat.uniforms.uColMid.value.copy(palette.canopyMid);
+    prismMat.uniforms.uColEdge.value.copy(palette.canopyEdge);
+    prismMat.uniforms.uWishCol.value.copy(palette.wishTint);
   }
 
   function update(t, morph, wishWaveY = 9.0, wishStrength = 0.0) {
@@ -703,6 +853,7 @@ export function createCrystalTree({ starTex, glintTex }) {
 
     canopyMesh.rotation.y = t * 0.14 * morph;
     filamentMesh.rotation.y = t * 0.14 * morph;
+    crystalPrisms.rotation.y = t * 0.14 * morph;
 
     canopyMat.uniforms.uTime.value = t;
     canopyMat.uniforms.uMorph.value = morph;
@@ -725,6 +876,15 @@ export function createCrystalTree({ starTex, glintTex }) {
     gMat.uniforms.uSpireShape.value = spireShape;
     gMat.uniforms.uWishWaveY.value = wishWaveY;
     gMat.uniforms.uWishStrength.value = wishStrength;
+
+    const prismVis = smoothstep(12.25, 13.85, t) * morph;
+    crystalPrisms.visible = prismVis > 0.004;
+    if (crystalPrisms.visible) {
+      prismMat.uniforms.uTime.value = t;
+      prismMat.uniforms.uVis.value = prismVis;
+      prismMat.uniforms.uWishWaveY.value = wishWaveY;
+      prismMat.uniforms.uWishStrength.value = wishStrength;
+    }
   }
 
   function onResize() {

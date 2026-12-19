@@ -159,12 +159,51 @@ body.is-dragging #scene {
   font-size: clamp(40px, 4.4vw, 66px);
   line-height: 1.08;
   letter-spacing: 0.02em;
-  background: linear-gradient(180deg, #ffffff 10%, #e0e7ff 58%, var(--accent) 100%);
+  background: linear-gradient(110deg, #ffffff 8%, #e0e7ff 34%, var(--accent) 50%, #ffffff 66%, #dbeafe 92%);
+  background-size: 220% 100%;
   -webkit-background-clip: text;
   background-clip: text;
   color: transparent;
   filter: drop-shadow(0 0 22px rgba(196, 181, 253, 0.36));
-  margin-bottom: 18px;
+  margin-bottom: 12px;
+  animation: titleStarlightSheen 8.5s ease-in-out infinite;
+}
+
+@keyframes titleStarlightSheen {
+  0%, 100% { background-position: 100% 50%; }
+  50% { background-position: 0% 50%; }
+}
+
+.wish-ornament {
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 10px;
+  margin-bottom: 16px;
+  opacity: 0.85;
+  transition: transform 0.6s ease, filter 0.6s ease;
+}
+
+.wish-ornament .orn-line {
+  width: 68px;
+  height: 1px;
+  background: linear-gradient(90deg, rgba(253, 230, 138, 0), var(--accent));
+}
+
+.wish-ornament .orn-line-short {
+  width: 18px;
+  background: linear-gradient(90deg, var(--accent), rgba(253, 230, 138, 0));
+}
+
+.wish-ornament .orn-star {
+  font-size: 11px;
+  color: var(--accent);
+  text-shadow: 0 0 12px var(--accent);
+}
+
+.wish-ornament.is-pulsing {
+  filter: drop-shadow(0 0 14px var(--accent));
+  transform: scale(1.06);
 }
 
 .wish-lines {
@@ -815,7 +854,20 @@ body.is-card-hidden .wish-card {
   .wish-title {
     font-size: clamp(32px, 9.2vw, 40px);
     white-space: nowrap;
+    margin-bottom: 6px;
+  }
+
+  .wish-ornament {
+    justify-content: center;
     margin-bottom: 8px;
+  }
+
+  .wish-ornament .orn-line {
+    width: 46px;
+  }
+
+  .wish-ornament .orn-line-short {
+    width: 46px;
   }
 
   .wish-lines {

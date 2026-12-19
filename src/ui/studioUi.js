@@ -23,6 +23,7 @@ export function createStudioUi({
   const introAudioLabel = document.getElementById('intro-audio-label');
   const wishCard = document.getElementById('wish-card');
   const wishTitleEl = document.getElementById('wish-title');
+  const wishOrnamentEl = document.getElementById('wish-ornament');
   const wishLinesEl = document.getElementById('wish-lines');
   const wishEnEl = document.getElementById('wish-en');
   const wishHintEl = document.getElementById('wish-hint');
@@ -414,6 +415,13 @@ export function createStudioUi({
     isModalOpen: () => Boolean(modal?.classList.contains('is-open')),
     isCleanMode: () => isClean,
     isCardVisible: () => !isCardHidden,
+    pulseCardOrnament() {
+      if (!wishOrnamentEl) return;
+      wishOrnamentEl.classList.remove('is-pulsing');
+      void wishOrnamentEl.offsetWidth;
+      wishOrnamentEl.classList.add('is-pulsing');
+      setTimeout(() => wishOrnamentEl.classList.remove('is-pulsing'), 900);
+    },
     setWishCount(count) {
       if (wishBadge) {
         wishBadge.hidden = count <= 0;

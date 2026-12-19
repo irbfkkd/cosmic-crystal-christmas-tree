@@ -350,12 +350,19 @@ let dragStartY = 0;
 let dragLastX = 0;
 let dragLastY = 0;
 let dragMoved = 0;
+let holdStartMs = 0;
+let lastTrailX = -999;
+let lastTrailY = -999;
 const activeTouches = new Map();
 let lastPinchDist = null;
 
-function handleWishImpact(count) {
+function handleWishImpact(count, isGrand = false) {
   ui.setWishCount(count);
+  ui.pulseCardOrnament?.();
   symphony.playWishImpact();
+  if (isGrand) {
+    ui.showToast('✦ 双螺旋超新星星愿已点亮银河', 2200);
+  }
 }
 
 function triggerScenicWish() {
@@ -373,10 +380,13 @@ canvas.addEventListener('pointerdown', (e) => {
     dragStartX = dragLastX = e.clientX;
     dragStartY = dragLastY = e.clientY;
     dragMoved = 0;
+    holdStartMs = performance.now();
     canvas.setPointerCapture?.(e.pointerId);
     document.body.classList.add('is-dragging');
   } else {
     dragPointerId = null;
+    holdStartMs = 0;
+    wishComet.setChargeState(false);
     const pts = [...activeTouches.values()];
     lastPinchDist = Math.hypot(pts[0].x - pts[1].x, pts[0].y - pts[1].y);
   }
@@ -402,7 +412,22 @@ window.addEventListener('pointermove', (e) => {
     return;
   }
 
-  if (dragPointerId !== e.pointerId || !isInteractiveNow()) return;
+  if (dragPointerId !== e.pointerId || !isInteractiveNow()) {
+    // 2.0 升级：全景定格后轻移鼠标，指尖洒下极细腻 3D 仙女微光星尘拖尾！
+    if (
+      dragPointerId === null &&
+      isInteractiveNow() &&
+      frozenChapterT === null &&
+      !ui.isModalOpen() &&
+      e.pointerType !== 'touch' &&
+      Math.hypot(e.clientX - lastTrailX, e.clientY - lastTrailY) > 16
+    ) {
+      lastTrailX = e.clientX;
+      lastTrailY = e.clientY;
+      wishComet.emitCursorStar(e.clientX, e.clientY, camera, 2);
+    }
+    return;
+  }
   const dx = e.clientX - dragLastX;
   const dy = e.clientY - dragLastY;
   dragLastX = e.clientX;
@@ -410,6 +435,8 @@ window.addEventListener('pointermove', (e) => {
   dragMoved += Math.hypot(dx, dy);
 
   if (dragMoved > 5) {
+    holdStartMs = 0;
+    wishComet.setChargeState(false);
     orbit.userInteracted = true;
     orbit.targetTheta -= dx * 0.0068;
     orbit.targetPhi = clamp(orbit.targetPhi + dy * 0.0046, -0.34, 0.92);
@@ -421,13 +448,21 @@ function finishPointer(e) {
   if (activeTouches.size < 2) lastPinchDist = null;
   if (dragPointerId !== e.pointerId) return;
 
+  const heldSec = holdStartMs > 0 ? (performance.now() - holdStartMs) / 1000 : 0;
+  holdStartMs = 0;
+  wishComet.setChargeState(false);
+
   dragPointerId = null;
   document.body.classList.remove('is-dragging');
   canvas.releasePointerCapture?.(e.pointerId);
 
-  // 短轻触（拖拽位移 < 7px）且在全景树阶段：在点击处放飞一颗超新星许愿彗星！
+  // 短轻触放飞单颗许愿彗星；长按夜空 0.36s+ 松手释放「双螺旋皇家超新星许愿」！
   if (dragMoved < 7 && isInteractiveNow() && frozenChapterT === null && !ui.isModalOpen()) {
-    wishComet.launchFromClient(e.clientX, e.clientY, camera, handleWishImpact);
+    if (heldSec >= 0.36) {
+      wishComet.launchGrandFromClient(e.clientX, e.clientY, camera, handleWishImpact);
+    } else {
+      wishComet.launchFromClient(e.clientX, e.clientY, camera, handleWishImpact);
+    }
     symphony.playWishLaunch();
   }
 }
@@ -680,7 +715,13 @@ function renderFrame(sceneT, clockT, dt) {
   camera.up.set(Math.sin(cam.roll), Math.cos(cam.roll), 0).normalize();
   camera.lookAt(cam.look);
 
-  // 3. 更新超新星许愿彗星与五重宇宙联动波纹
+  // 3. 更新长按超新星蓄力态与五重宇宙联动波纹
+  if (dragPointerId !== null && holdStartMs > 0 && dragMoved < 7 && isInteractiveNow() && frozenChapterT === null) {
+    const heldSec = (performance.now() - holdStartMs) / 1000;
+    if (heldSec > 0.14) {
+      wishComet.setChargeState(true, dragLastX, dragLastY, camera, clamp((heldSec - 0.14) / 0.55, 0, 1));
+    }
+  }
   const wishFx = wishComet.update(CONFIG.fixedTime !== null ? 0 : dt, clockT, camera);
 
   const warpBang = smoothstep(2.65, 3.05, sceneT) * (1.0 - smoothstep(3.85, 4.55, sceneT)) * 0.92;
@@ -713,8 +754,9 @@ function renderFrame(sceneT, clockT, dt) {
 
   // 定格某一电影瞬间时，时间窗锁定在 sceneT，但粒子与星云仍随 clockT 鲜活呼吸！
   const animT = frozenChapterT !== null ? sceneT : clockT;
+  const finaleVis = smoothstep(12.6, 14.35, sceneT);
   bigBang.update(sceneT);
-  backdrop.update(animT, warpAmount, cosmosVis, wishFx.orbImpact);
+  backdrop.update(animT, warpAmount, cosmosVis, wishFx.orbImpact, finaleVis);
   vortex.update(sceneT, morph, cam.roll, wishFx.floorRippleR, wishFx.floorRippleStrength);
   tree.update(sceneT, morph, wishFx.treeWaveY, wishFx.treeWaveStrength);
   ribbons.update(sceneT, morph, wishFx.treeWaveY, wishFx.treeWaveStrength);

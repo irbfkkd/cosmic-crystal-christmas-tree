@@ -79,25 +79,25 @@ export function createCelestialOrb({ starTex, sunburstTex }) {
       float fbm(vec3 p) {
         float v = 0.0;
         float a = 0.5;
-        for (int i = 0; i < 4; i++) {
+        for (int i = 0; i < 5; i++) {
           v += a * noise(p);
-          p = p * 2.08 + vec3(0.42, -0.31, 0.27);
+          p = p * 2.06 + vec3(0.42, -0.31, 0.27);
           a *= 0.5;
         }
         return v;
       }
 
-      // 球内 3D 视差针尖微星星座层（拉近观赏或 360° 环游时可见球内真实繁星浮沉！）
+      // 球内 3D 视差针尖微星星座层（三层深浅视差，拉近观赏可见球内真实繁星浮沉！）
       float innerStarLayer(vec3 p, float gridScale, float t) {
         vec3 g = p * gridScale;
         vec3 cell = floor(g);
         vec3 f = fract(g) - 0.5;
         float h = hash(cell);
-        if (h < 0.72) return 0.0;
+        if (h < 0.70) return 0.0;
         vec3 jitter = vec3(hash(cell + 1.3), hash(cell + 2.7), hash(cell + 4.1)) - 0.5;
-        float d = length(f - jitter * 0.58);
-        float tw = 0.55 + 0.45 * sin(t * (3.2 + h * 5.0) + h * 42.0);
-        return exp(-d * d * 88.0) * smoothstep(0.72, 0.99, h) * tw;
+        float d = length(f - jitter * 0.56);
+        float tw = 0.52 + 0.48 * sin(t * (3.0 + h * 5.2) + h * 42.0);
+        return exp(-d * d * 96.0) * smoothstep(0.70, 0.99, h) * tw;
       }
 
       void main() {
@@ -105,61 +105,66 @@ export function createCelestialOrb({ starTex, sunburstTex }) {
         vec3 N = normalize(vNormalW);
         vec3 V = normalize(vViewDir);
         float ndotv = clamp(dot(N, V), 0.0, 1.0);
-        float fresnel = pow(1.0 - ndotv, 2.9);
+        float fresnel = pow(1.0 - ndotv, 2.8);
 
-        // 球内立体视差涡旋星云（深黑宇宙底衬 + 冰青星云上弧 + 暖桃超新星核 + 紫罗兰星尘暗带）
-        float t = uTime * 0.20;
-        vec3 sp = vLocalPos * 2.35 - V * 0.36;
+        // 2.0 升级：5 阶丝绒域扭曲微缩螺旋星系（彻底消除生硬紫色色块，还原韦伯望远镜级丝缕星云！）
+        float t = uTime * 0.18;
+        vec3 sp = vLocalPos * 2.30 - V * 0.38;
         float ang = atan(sp.y + 0.08, sp.x + 0.14);
         float rad = length(sp.xy - vec2(-0.14, -0.08));
-        float swirlA = ang + rad * 2.35 - t * 0.62;
+        float swirlA = ang + rad * 2.45 - t * 0.58;
         vec3 swirled = vec3(cos(swirlA) * rad, sin(swirlA) * rad, sp.z);
 
-        float n1 = fbm(swirled * 1.48 + vec3(t * 0.36, -t * 0.22, 0.0));
-        float n2 = fbm(sp * 2.25 + vec3(-t * 0.25, t * 0.32, n1 * 1.9));
-        float dustLane = smoothstep(0.30, 0.72, n2);
-        float spiralArm = 0.5 + 0.5 * sin(ang * 2.0 - rad * 5.0 + n1 * 3.1 - t);
+        float warp = fbm(swirled * 1.15 + vec3(t * 0.24, -t * 0.18, 0.0));
+        float n1 = fbm(swirled * 1.65 + vec3(warp * 1.35, -warp * 1.1, t * 0.14));
+        float n2 = fbm(sp * 2.45 + vec3(-t * 0.20, t * 0.28, n1 * 1.45));
+        float spiralArm = pow(0.5 + 0.5 * sin(ang * 2.0 - rad * 5.2 + warp * 3.4 - t), 1.8);
+        float fineWisp = pow(clamp(n1 * 0.65 + n2 * 0.45, 0.0, 1.0), 2.1);
 
-        vec3 voidIndigo = uVoidCol * 0.46;
+        // 深邃丝绒宇宙空洞底色 + 丝滑渐变的宝蓝/冰青/紫晶云缕（单层平滑过渡，零硬边界色块！）
+        vec3 voidIndigo = uVoidCol * 0.34;
         vec3 cosmicBlue = uBlueCol;
-        vec3 electricCyan = mix(uBlueCol, vec3(0.56, 0.90, 1.0), 0.65);
-        vec3 twilightViolet = uVioletCol;
+        vec3 electricCyan = mix(uBlueCol, vec3(0.56, 0.92, 1.0), 0.68);
+        vec3 twilightViolet = mix(uVioletCol, vec3(0.86, 0.68, 1.0), 0.25);
         vec3 peachCore = uPeachCol;
 
-        // 保持真正深邃黑蓝宇宙空洞，让内部冰青/紫晶/暖桃星云与繁星跃然而出！
-        vec3 col = mix(voidIndigo, cosmicBlue * 0.85, smoothstep(0.28, 0.72, n1));
-        col = mix(col, twilightViolet * 0.92, smoothstep(0.42, 0.80, dustLane) * 0.66);
+        vec3 col = mix(voidIndigo, cosmicBlue * 0.88, pow(n1, 1.45));
+        // 丝滑柔和的紫晶尘埃带（与旋臂相融，绝不出现剪纸状紫色硬斑！）
+        col = mix(col, twilightViolet * 0.82, clamp(pow(n2, 1.9) * (0.45 + 0.55 * spiralArm) * 0.62, 0.0, 0.58));
+        col += electricCyan * fineWisp * spiralArm * 0.46;
 
         // 上右方璀璨冰青星云弧（1:1 复刻 step_83_shot_4 上方湛蓝冰青极光！）
-        float upperCyanPos = length(vLocalPos.xy - vec2(0.10, 0.36));
-        float upperCyan = exp(-upperCyanPos * upperCyanPos * 4.4) * smoothstep(0.30, 0.78, n1 + spiralArm * 0.35);
-        col += electricCyan * upperCyan * 0.95;
+        float upperCyanPos = length(vLocalPos.xy - vec2(0.12, 0.34));
+        float upperCyan = exp(-upperCyanPos * upperCyanPos * 4.6) * (0.35 + 0.65 * n1);
+        col += electricCyan * upperCyan * 0.88;
 
-        // 下左方暖桃金白星系核心（紧致通透，留出更多深邃星海与繁星视差！）
+        // 下左方紧致暖桃金白星系核心（细腻羽化，衬托四周深空星辰）
         float coreDist = length(vLocalPos.xy - vec2(-0.15, -0.14));
-        float coreGlow = exp(-coreDist * coreDist * 9.2) * pow(ndotv, 0.62);
-        float coreHot = exp(-coreDist * coreDist * 28.0) * ndotv;
-        col = mix(col, peachCore, clamp(coreGlow * 0.86, 0.0, 0.88));
-        col += vec3(1.0, 0.95, 0.88) * coreHot * 0.45;
+        float coreGlow = exp(-coreDist * coreDist * 9.8) * pow(ndotv, 0.62);
+        float coreHot = exp(-coreDist * coreDist * 30.0) * ndotv;
+        col = mix(col, peachCore, clamp(coreGlow * 0.84, 0.0, 0.88));
+        col += vec3(1.0, 0.95, 0.88) * coreHot * 0.46;
 
-        // 球内双层 3D 视差闪烁微型星海！
-        float starsFar = innerStarLayer(vLocalPos - V * 0.55 + vec3(t * 0.08, 0.0, 0.0), 12.5, uTime);
-        float starsNear = innerStarLayer(vLocalPos - V * 0.25 - vec3(0.0, t * 0.06, 0.0), 20.0, uTime * 1.2);
-        vec3 starSparkle = vec3(0.95, 0.98, 1.0) * (starsFar * 1.45 + starsNear * 1.15) * ndotv;
+        // 球内三层 3D 视差闪烁微型星海（远/中/近不同视差深度！）
+        float starsDeep = innerStarLayer(vLocalPos - V * 0.62 + vec3(t * 0.05, 0.0, 0.0), 10.5, uTime * 0.85);
+        float starsMid = innerStarLayer(vLocalPos - V * 0.38 - vec3(0.0, t * 0.06, 0.0), 16.0, uTime * 1.1);
+        float starsNear = innerStarLayer(vLocalPos - V * 0.16 + vec3(-t * 0.04, t * 0.04, 0.0), 23.0, uTime * 1.35);
+        vec3 starSparkle = vec3(0.95, 0.98, 1.0) * (starsDeep * 1.45 + starsMid * 1.25 + starsNear * 0.95) * pow(ndotv, 0.45);
         col += starSparkle;
 
-        // 全景模式下仅在最底部与树尖接吻处点亮微巧钻石光核，完整保留 85% 球体深空蓝桃星云质感！
+        // 全景模式下仅在最底部与树尖接吻处点亮微巧钻石光核，完整保留 86% 球体深空星云质感！
         float bottomKiss = smoothstep(-0.32, -0.96, vLocalPos.y) * uWideMode;
-        col = mix(col, vec3(1.0, 0.97, 0.92), bottomKiss * 0.72);
+        col = mix(col, vec3(1.0, 0.97, 0.92), bottomKiss * 0.70);
 
-        // 极清透冰白-蓝宝石水晶玻璃细边 + 许愿落球超新星脉动
+        // 极清透水晶玻璃色散细边（带极轻微虹彩折射！）+ 许愿落球超新星脉动
         float rimLine = pow(1.0 - ndotv, 4.4);
-        col = mix(col, vec3(0.88, 0.95, 1.0), clamp(fresnel * 0.42 + rimLine * 0.92 + uWishImpact * 0.34, 0.0, 0.98));
+        vec3 rimPrism = mix(vec3(0.76, 0.92, 1.0), vec3(0.98, 0.88, 1.0), 0.5 + 0.5 * sin(ang * 2.0 + uTime));
+        col = mix(col, rimPrism, clamp(fresnel * 0.38 + rimLine * 0.92 + uWishImpact * 0.34, 0.0, 0.98));
 
         // 凝结初期以星云高光与玻璃边率先流光显影，绝不出现生硬平涂灰黑圆盘！
         float lumMask = clamp(0.45 + uOpacity * 0.55 + rimLine * 0.5 + coreGlow * 0.4 + upperCyan * 0.4, 0.0, 1.0);
-        float alpha = smoothstep(0.0, 0.85, uOpacity) * lumMask * 0.94;
-        gl_FragColor = vec4(col * (0.94 + bottomKiss * 0.18 + uWishImpact * 0.48), alpha);
+        float alpha = smoothstep(0.0, 0.85, uOpacity) * lumMask * 0.95;
+        gl_FragColor = vec4(col * (0.96 + bottomKiss * 0.16 + uWishImpact * 0.48), alpha);
       }
     `,
     transparent: true,
@@ -397,6 +402,60 @@ export function createCelestialOrb({ starTex, sunburstTex }) {
   baseFlare.renderOrder = 5;
   group.add(baseFlare);
 
+  // ===== 5. 2.0 升级：终章专属双层极细高定钻晶星仪轨道环（13.2s+ 优雅环绕天球，滚轮拉近观赏堪称惊艳！） =====
+  function createOrbAstrolabeRing(radius, tube, tiltX, tiltZ, colHex) {
+    const geo = new THREE.TorusGeometry(radius, tube, 12, 128);
+    const mat = new THREE.ShaderMaterial({
+      uniforms: {
+        uTime: { value: 0 },
+        uOpacity: { value: 0 },
+        uColor: { value: new THREE.Color(colHex) },
+      },
+      vertexShader: /* glsl */ `
+        varying vec3 vPos;
+        varying vec3 vNormalW;
+        varying vec3 vViewDir;
+        void main() {
+          vPos = position;
+          vec4 wp = modelMatrix * vec4(position, 1.0);
+          vNormalW = normalize(mat3(modelMatrix) * normal);
+          vViewDir = normalize(cameraPosition - wp.xyz);
+          gl_Position = projectionMatrix * viewMatrix * wp;
+        }
+      `,
+      fragmentShader: /* glsl */ `
+        uniform float uTime;
+        uniform float uOpacity;
+        uniform vec3 uColor;
+        varying vec3 vPos;
+        varying vec3 vNormalW;
+        varying vec3 vViewDir;
+        void main() {
+          if (uOpacity <= 0.004) discard;
+          float a = atan(vPos.y, vPos.x);
+          // 沿星环游走的流光高光星节 + 柔和金属微光
+          float pulse1 = pow(0.5 + 0.5 * sin(a * 2.0 - uTime * 1.45), 6.0);
+          float pulse2 = pow(0.5 + 0.5 * cos(a * 5.0 + uTime * 0.9), 4.0) * 0.45;
+          float glint = 0.32 + pulse1 * 0.85 + pulse2;
+          vec3 col = mix(uColor, vec3(1.0), clamp(pulse1 * 0.85, 0.0, 1.0));
+          gl_FragColor = vec4(col * 1.35, clamp(glint * uOpacity, 0.0, 0.92));
+        }
+      `,
+      transparent: true,
+      blending: THREE.AdditiveBlending,
+      depthWrite: false,
+    });
+    const mesh = new THREE.Mesh(geo, mat);
+    mesh.rotation.set(tiltX, 0, tiltZ);
+    mesh.renderOrder = 4;
+    mesh.visible = false;
+    return mesh;
+  }
+
+  const orbRingA = createOrbAstrolabeRing(0.62, 0.0048, Math.PI * 0.41, 0.34, '#fde68a');
+  const orbRingB = createOrbAstrolabeRing(0.73, 0.0038, Math.PI * 0.58, -0.44, '#bae6fd');
+  group.add(orbRingA, orbRingB);
+
   function applyPalette(palette) {
     innerMat.uniforms.uVoidCol.value.copy(palette.orbVoid);
     innerMat.uniforms.uBlueCol.value.copy(palette.orbBlue);
@@ -405,6 +464,8 @@ export function createCelestialOrb({ starTex, sunburstTex }) {
     raysMatA.color.copy(palette.sunburstA);
     raysMatB.color.copy(palette.sunburstB);
     baseFlareMat.color.copy(palette.sunburstA);
+    orbRingA.material.uniforms.uColor.value.copy(palette.wishTint);
+    orbRingB.material.uniforms.uColor.value.copy(palette.canopyEdge);
   }
 
   function update(t, morph, wishImpact = 0.0) {
@@ -460,9 +521,24 @@ export function createCelestialOrb({ starTex, sunburstTex }) {
     raysMatB.rotation = -t * 0.048 + 0.35;
     raysMatB.opacity = clamp(burstSurge * 0.78 + wideMode * 0.52 + wishImpact * 0.45, 0.0, 0.95);
 
-    // 紧收在球底与树尖接吻处（y = -0.45），绝不洗白上半球星云细节！
-    baseFlare.scale.setScalar(lerp(0.32, 0.82, wideMode) + burstSurge * 0.72 + wishImpact * 0.65);
-    baseFlareMat.opacity = clamp(orbBodyVis * 0.18 + burstSurge * 0.82 + wideMode * 0.82 + wishImpact * 0.42, 0.0, 1.0);
+    // 紧收在球底与树尖接吻处（y = -0.45），近景推近时保留 90% 剔透深空星云与双星环！
+    baseFlare.scale.setScalar(lerp(0.28, 0.62, wideMode) + burstSurge * 0.70 + wishImpact * 0.58);
+    baseFlareMat.opacity = clamp(orbBodyVis * 0.16 + burstSurge * 0.82 + wideMode * 0.72 + wishImpact * 0.42, 0.0, 1.0);
+
+    // 终章专属双层钻晶星仪微环（13.2s+ 优雅显现，许愿撞击时同步流光增亮！）
+    const ringVis = smoothstep(13.25, 14.75, t);
+    orbRingA.visible = ringVis > 0.004;
+    orbRingB.visible = ringVis > 0.004;
+    if (orbRingA.visible) {
+      orbRingA.rotation.y = t * 0.24;
+      orbRingB.rotation.y = -t * 0.19;
+      orbRingA.scale.setScalar(1.0 + wishImpact * 0.14);
+      orbRingB.scale.setScalar(1.0 + wishImpact * 0.22);
+      orbRingA.material.uniforms.uTime.value = t;
+      orbRingA.material.uniforms.uOpacity.value = ringVis * (0.48 + wishImpact * 0.45);
+      orbRingB.material.uniforms.uTime.value = t;
+      orbRingB.material.uniforms.uOpacity.value = ringVis * (0.38 + wishImpact * 0.45);
+    }
   }
 
   function onResize() {

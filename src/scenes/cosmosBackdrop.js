@@ -312,6 +312,178 @@ export function createCosmosBackdrop({ starTex, glintTex, nebulaTex }) {
   });
   group.add(new THREE.Points(hGeo, hMat));
 
+  // ===== 4. 2.0 升级：全景深空极光丝绒幕帘（仅在 12.8s+ 终章柔光展开，平衡左上方夜空且随四大光谱与许愿波流转！） =====
+  const auroraGeo = new THREE.PlaneGeometry(48, 13.5, 76, 12);
+  const aPosAttr = auroraGeo.attributes.position;
+  for (let i = 0; i < aPosAttr.count; i++) {
+    const x = aPosAttr.getX(i);
+    const y = aPosAttr.getY(i);
+    const nx = x / 24.0;
+    const bendZ = -Math.pow(nx, 2.0) * 6.5 + Math.sin(nx * 2.4) * 2.2;
+    const archY = y + Math.cos(nx * 1.45) * 2.2 - Math.abs(nx) * 0.8;
+    aPosAttr.setXYZ(i, x, archY, bendZ);
+  }
+  auroraGeo.computeVertexNormals();
+
+  const auroraMat = new THREE.ShaderMaterial({
+    uniforms: {
+      uTime: { value: 0 },
+      uVis: { value: 0 },
+      uColA: { value: new THREE.Color('#3869b8') },
+      uColB: { value: new THREE.Color('#6366f1') },
+      uColC: { value: new THREE.Color('#fde68a') },
+    },
+    vertexShader: /* glsl */ `
+      varying vec2 vUv;
+      void main() {
+        vUv = uv;
+        gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0);
+      }
+    `,
+    fragmentShader: /* glsl */ `
+      uniform float uTime;
+      uniform float uVis;
+      uniform vec3 uColA;
+      uniform vec3 uColB;
+      uniform vec3 uColC;
+      varying vec2 vUv;
+
+      float hash(vec2 p) {
+        return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453);
+      }
+      float noise(vec2 p) {
+        vec2 i = floor(p);
+        vec2 f = fract(p);
+        f = f * f * (3.0 - 2.0 * f);
+        return mix(
+          mix(hash(i), hash(i + vec2(1.0, 0.0)), f.x),
+          mix(hash(i + vec2(0.0, 1.0)), hash(i + vec2(1.0, 1.0)), f.x),
+          f.y
+        );
+      }
+
+      void main() {
+        if (uVis <= 0.003) discard;
+        float x = vUv.x;
+        float y = vUv.y;
+        // 多频丝绸垂幕折褶极光光柱
+        float wave1 = sin(x * 11.0 + uTime * 0.28 + noise(vec2(x * 4.0, uTime * 0.12)) * 3.2);
+        float wave2 = sin(x * 23.0 - uTime * 0.36 + y * 2.5);
+        float curtain = pow(0.5 + 0.5 * wave1, 2.2) * 0.65 + pow(0.5 + 0.5 * wave2, 3.0) * 0.35;
+        float fineRays = 0.65 + 0.35 * sin(x * 64.0 + wave1 * 2.4 - uTime * 0.55);
+
+        float vFade = smoothstep(0.0, 0.28, y) * pow(1.0 - y, 1.55);
+        float hFade = smoothstep(0.0, 0.22, x) * smoothstep(1.0, 0.78, x);
+        // 左侧与高空偏丰润，巧妙平衡右侧银河星带
+        float balance = mix(1.05, 0.68, smoothstep(0.45, 0.92, x));
+
+        vec3 col = mix(uColA, uColB, clamp(y * 1.15 + curtain * 0.35, 0.0, 1.0));
+        col = mix(col, uColC, pow(curtain, 3.4) * (1.0 - y) * 0.32);
+
+        float alpha = curtain * fineRays * vFade * hFade * balance * uVis * 0.22;
+        if (alpha < 0.003) discard;
+        gl_FragColor = vec4(col * 1.12, clamp(alpha, 0.0, 0.42));
+      }
+    `,
+    transparent: true,
+    blending: THREE.AdditiveBlending,
+    depthWrite: false,
+    side: THREE.DoubleSide,
+  });
+  const auroraMesh = new THREE.Mesh(auroraGeo, auroraMat);
+  auroraMesh.position.set(-3.2, 8.2, -23.5);
+  auroraMesh.rotation.z = -0.14;
+  group.add(auroraMesh);
+
+  // ===== 5. 2.0 升级：3D 电影浅景深漂浮星雪光斑（前景/中景立体视差漂浮，随鼠标与 360° 环游展现极致空间层次！） =====
+  const bokehCount = Math.round(240 * Math.max(scale, 0.72));
+  const bkPos = new Float32Array(bokehCount * 3);
+  const bkMeta = new Float32Array(bokehCount * 4); // x: size, y: phase, z: speed, w: tintMix
+  for (let i = 0; i < bokehCount; i++) {
+    const a = rand() * Math.PI * 2;
+    const isForeground = i < bokehCount * 0.32;
+    const r = isForeground ? 4.4 + rand() * 5.2 : 2.8 + rand() * 9.5;
+    bkPos[i * 3] = Math.cos(a) * r;
+    bkPos[i * 3 + 1] = 0.25 + rand() * 8.8;
+    bkPos[i * 3 + 2] = Math.sin(a) * r;
+    bkMeta[i * 4] = isForeground ? 1.55 + rand() * 2.2 : 0.75 + rand() * 1.25;
+    bkMeta[i * 4 + 1] = rand() * Math.PI * 2;
+    bkMeta[i * 4 + 2] = 0.12 + rand() * 0.24;
+    bkMeta[i * 4 + 3] = rand();
+  }
+  const bkGeo = new THREE.BufferGeometry();
+  bkGeo.setAttribute('position', new THREE.BufferAttribute(bkPos, 3));
+  bkGeo.setAttribute('aMeta', new THREE.BufferAttribute(bkMeta, 4));
+
+  const bkMat = new THREE.ShaderMaterial({
+    uniforms: {
+      uTime: { value: 0 },
+      uVis: { value: 0 },
+      uPixelRatio: { value: Math.min(window.devicePixelRatio, 1.5) },
+      uColWarm: { value: new THREE.Color('#fde68a') },
+      uColCool: { value: new THREE.Color('#c7d2fe') },
+    },
+    vertexShader: /* glsl */ `
+      attribute vec4 aMeta;
+      uniform float uTime;
+      uniform float uPixelRatio;
+      varying float vAlpha;
+      varying float vTint;
+      varying float vSoft;
+
+      void main() {
+        float driftY = mod(position.y + uTime * aMeta.z, 9.2) + 0.15;
+        float swayX = position.x + sin(uTime * 0.45 + aMeta.y) * 0.36;
+        float swayZ = position.z + cos(uTime * 0.38 + aMeta.y * 1.3) * 0.36;
+        vec4 mvPosition = modelViewMatrix * vec4(swayX, driftY, swayZ, 1.0);
+        float dist = max(-mvPosition.z, 0.8);
+
+        // 越靠近镜头散景越柔化（真实电影浅景深大光圈 bokeh！）
+        float nearBoost = smoothstep(10.5, 3.2, dist);
+        vSoft = nearBoost;
+        vTint = aMeta.w;
+        float tw = 0.45 + 0.55 * sin(uTime * (1.2 + aMeta.z * 4.0) + aMeta.y);
+        float yEnv = smoothstep(0.15, 1.2, driftY) * smoothstep(9.35, 7.6, driftY);
+        vAlpha = tw * yEnv * mix(0.36, 0.18, nearBoost);
+
+        float sz = aMeta.x * (1.0 + nearBoost * 2.1) * uPixelRatio * (34.0 / dist);
+        gl_PointSize = clamp(sz, 1.5, 28.0);
+        gl_Position = projectionMatrix * mvPosition;
+      }
+    `,
+    fragmentShader: /* glsl */ `
+      uniform float uVis;
+      uniform vec3 uColWarm;
+      uniform vec3 uColCool;
+      varying float vAlpha;
+      varying float vTint;
+      varying float vSoft;
+
+      void main() {
+        if (uVis <= 0.004 || vAlpha <= 0.004) discard;
+        vec2 p = (gl_PointCoord - 0.5) * 2.0;
+        float r = length(p);
+        if (r >= 1.0) discard;
+        // 电影光学光圈散景环：中心柔润 + 极细亮圈 + 外缘丝滑羽化
+        float disc = smoothstep(1.0, mix(0.15, 0.55, vSoft), r);
+        float rim = exp(-pow((r - 0.72) * 7.5, 2.0)) * 0.32 * vSoft;
+        float core = exp(-r * r * 6.0) * (1.0 - vSoft * 0.55);
+        vec3 col = mix(uColCool, uColWarm, step(0.58, vTint));
+        col = mix(col, vec3(1.0), core * 0.55);
+        float a = (disc * 0.48 + rim + core * 0.65) * (1.0 - r * r) * vAlpha * uVis;
+        if (a < 0.003) discard;
+        gl_FragColor = vec4(col * 1.15, clamp(a, 0.0, 0.85));
+      }
+    `,
+    transparent: true,
+    blending: THREE.AdditiveBlending,
+    depthWrite: false,
+  });
+  const bokehPoints = new THREE.Points(bkGeo, bkMat);
+  bokehPoints.frustumCulled = false;
+  bokehPoints.renderOrder = 7;
+  group.add(bokehPoints);
+
   function applyPalette(palette) {
     for (let i = 0; i < cloudSprites.length; i++) {
       const item = cloudSprites[i];
@@ -319,9 +491,14 @@ export function createCosmosBackdrop({ starTex, glintTex, nebulaTex }) {
       else if (item.role === 1) item.mat.color.copy(palette.skyB);
       else item.mat.color.copy(item.origCol).lerp(palette.aurora, 0.35);
     }
+    auroraMat.uniforms.uColA.value.copy(palette.skyA);
+    auroraMat.uniforms.uColB.value.copy(palette.aurora);
+    auroraMat.uniforms.uColC.value.copy(palette.wishTint);
+    bkMat.uniforms.uColWarm.value.copy(palette.wishTint);
+    bkMat.uniforms.uColCool.value.copy(palette.canopyEdge);
   }
 
-  function update(t, warpAmount, cosmosVis = 1.0, wishBoost = 0.0) {
+  function update(t, warpAmount, cosmosVis = 1.0, wishBoost = 0.0, finaleVis = 0.0) {
     // 00:00 ~ 00:02.5 宇宙大爆炸前严格纯黑虚空，大爆炸瞬间绽放深空银河与漫天星海！
     group.visible = cosmosVis > 0.003;
     if (!group.visible) return;
@@ -336,12 +513,25 @@ export function createCosmosBackdrop({ starTex, glintTex, nebulaTex }) {
     for (let i = 0; i < cloudSprites.length; i++) {
       cloudSprites[i].mat.opacity = cloudSprites[i].baseOp * cosmosVis * (1.0 + wishBoost * 0.28);
     }
+
+    auroraMesh.visible = finaleVis > 0.004;
+    if (auroraMesh.visible) {
+      auroraMat.uniforms.uTime.value = t;
+      auroraMat.uniforms.uVis.value = finaleVis * cosmosVis * (1.0 + wishBoost * 0.55);
+    }
+
+    bokehPoints.visible = finaleVis > 0.004;
+    if (bokehPoints.visible) {
+      bkMat.uniforms.uTime.value = t;
+      bkMat.uniforms.uVis.value = finaleVis * cosmosVis * (1.0 + wishBoost * 0.35);
+    }
   }
 
   function onResize(width, height) {
     const pr = Math.min(window.devicePixelRatio, 1.5);
     mwMat.uniforms.uPixelRatio.value = pr;
     hMat.uniforms.uPixelRatio.value = pr;
+    bkMat.uniforms.uPixelRatio.value = pr;
     warpMat.uniforms.uAspect.value = width / Math.max(height, 1);
   }
 
