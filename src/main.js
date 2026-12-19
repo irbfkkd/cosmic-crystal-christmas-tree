@@ -5,7 +5,7 @@ import { UnrealBloomPass } from 'three/addons/postprocessing/UnrealBloomPass.js'
 import { OutputPass } from 'three/addons/postprocessing/OutputPass.js';
 import { ShaderPass } from 'three/addons/postprocessing/ShaderPass.js';
 
-import { CONFIG } from './config.js';
+import { CONFIG, THEMES } from './config.js';
 import {
   clamp,
   easeInOutCubic,
@@ -27,14 +27,18 @@ import { createGalacticVortex } from './scenes/galacticVortex.js';
 import { createCrystalTree } from './scenes/crystalTree.js';
 import { createLightRibbons } from './scenes/lightRibbons.js';
 import { createCelestialOrb } from './scenes/celestialOrb.js';
+import { createWishComet } from './scenes/wishComet.js';
+import { createCosmicSymphony } from './audio/cosmicSymphony.js';
+import { createStudioUi } from './ui/studioUi.js';
 
 // ============================================================================
-// 1. 电影级 60fps 渲染器与光学后期管线（1:1 逐帧对齐抖音原片全部 32 帧 15.0s 时间轴）
+// 1. 电影级 60fps 渲染器与光学后期管线（100% 完整保留原片 32 帧 15s 史诗运镜 + 终极交互升级）
 // ============================================================================
 const canvas = document.getElementById('scene');
 const renderer = new THREE.WebGLRenderer({
   canvas,
   antialias: true,
+  preserveDrawingBuffer: true, // 支持一键高清 PNG 星空留影
   powerPreference: 'high-performance',
 });
 renderer.setPixelRatio(Math.min(window.devicePixelRatio, 1.5));
@@ -53,20 +57,13 @@ composer.addPass(new RenderPass(scene, camera));
 
 const bloomPass = new UnrealBloomPass(
   new THREE.Vector2(window.innerWidth, window.innerHeight),
-  0.50, // strength
-  0.42, // radius
-  0.56  // threshold
+  0.50,
+  0.42,
+  0.56
 );
 composer.addPass(bloomPass);
 composer.addPass(new OutputPass());
 
-/**
- * 1:1 原片镜头光学色散与宇宙大爆炸水平双波后期：
- * - 00:02.2 ~ 00:04.4 (step_75_shot_8~11): 宇宙大爆炸触发左右广角圆形彩虹光谱色散晕环！
- * - 00:03.1 ~ 00:04.5 (step_75_shot_10~11): 大爆炸后上下对称扩散的宽柔冰蓝紫水平冲击波光带（下波出画、上波悬停于 82% 高度渐隐）！
- * - 00:08.5 ~ 00:10.4 (step_77_shot_10~11): 尖塔斜掠高潮时右上角柔和圆形彩虹棱镜炫光！
- * - 00:14.72 ~ 00:15.00: 仅在循环尾端 0.28s 轻柔淡黑，无缝衔接 00:00.00 纯黑奇点开场！
- */
 const CinemaLensShader = {
   uniforms: {
     tDiffuse: { value: null },
@@ -120,7 +117,6 @@ const CinemaLensShader = {
       float cb = texture2D(tDiffuse, vUv - offset * 0.9).b;
       vec3 col = vec3(cr, cg, cb);
 
-      // 00:02.2 ~ 00:04.4 广角圆形彩虹光谱色散晕环（step_75_shot_8~11）
       if (uLensHalo > 0.002) {
         vec2 metric = vec2(centered.x * uAspect, centered.y);
         float dist = length(metric);
@@ -132,7 +128,6 @@ const CinemaLensShader = {
         }
       }
 
-      // 00:03.1 ~ 00:04.5 大爆炸后上下扩散的水平双冲击波光带（1:1 复刻 step_75_shot_10 & shot_11！）
       if (uShockBandUpper > 0.002) {
         float yUp = 0.50 + uShockBandOffset;
         float coreUp = exp(-pow((vUv.y - yUp) * 30.0, 2.0));
@@ -146,7 +141,6 @@ const CinemaLensShader = {
         col += vec3(0.75, 0.80, 1.0) * (coreDn + mistDn) * uShockBandLower * 0.64;
       }
 
-      // 00:08.5 ~ 00:10.4 右上角圆形彩虹棱镜炫光（step_77_shot_10~11）
       if (uCornerPrism > 0.002) {
         vec2 cornerVec = vec2((vUv.x - 1.04) * uAspect, vUv.y - 0.86);
         float cd = length(cornerVec);
@@ -167,7 +161,7 @@ const lensPass = new ShaderPass(CinemaLensShader);
 composer.addPass(lensPass);
 
 // ============================================================================
-// 2. 六大原片摄影级子场景组装（含真实 00:00~00:03.6 奇点电弧宇宙大爆炸开场！）
+// 2. 七大摄影级子场景与实时高定光谱流转引擎
 // ============================================================================
 const starTex = createPinpointStarTexture(128);
 const glintTex = createDiamondGlintTexture(256);
@@ -181,36 +175,82 @@ const vortex = createGalacticVortex({ starTex, glintTex, streakTex });
 const tree = createCrystalTree({ starTex, glintTex });
 const ribbons = createLightRibbons({ starTex, glintTex, streakTex, sunburstTex });
 const orb = createCelestialOrb({ starTex, sunburstTex });
+const wishComet = createWishComet({ starTex, glintTex, streakTex });
+const symphony = createCosmicSymphony();
 
-scene.add(bigBang.group, backdrop.group, vortex.group, tree.group, ribbons.group, orb.group);
+scene.add(
+  bigBang.group,
+  backdrop.group,
+  vortex.group,
+  tree.group,
+  ribbons.group,
+  orb.group,
+  wishComet.group
+);
+
+// 液态星光平滑调色板（切换四大光谱时像流体星光一样丝滑过渡）
+const PALETTE_KEYS = [
+  'skyA', 'skyB', 'aurora',
+  'canopyDeep', 'canopyMid', 'canopyEdge',
+  'ribbonWarm', 'ribbonCool',
+  'orbVoid', 'orbBlue', 'orbViolet', 'orbPeach',
+  'sunburstA', 'sunburstB', 'floorTint', 'wishTint',
+];
+
+function makePaletteState(themeId) {
+  const src = THEMES[themeId] || THEMES.opal;
+  const out = {};
+  for (const k of PALETTE_KEYS) out[k] = new THREE.Color(src[k]);
+  return out;
+}
+
+let targetThemeKey = CONFIG.themeKey;
+const currentPalette = makePaletteState(targetThemeKey);
+const targetPalette = makePaletteState(targetThemeKey);
+
+function applyAllPalettes() {
+  const isOpal = targetThemeKey === 'opal';
+  backdrop.applyPalette(currentPalette);
+  vortex.applyPalette(currentPalette);
+  tree.applyPalette(currentPalette, isOpal);
+  ribbons.applyPalette(currentPalette);
+  orb.applyPalette(currentPalette);
+  wishComet.setTintColor(currentPalette.wishTint);
+}
+
+applyAllPalettes();
+
+function setTheme(themeId) {
+  if (!THEMES[themeId]) return;
+  targetThemeKey = themeId;
+  const src = THEMES[themeId];
+  for (const k of PALETTE_KEYS) targetPalette[k].set(src[k]);
+  // 若在定格截图模式 (?t=...) 下立即同步颜色
+  if (CONFIG.fixedTime !== null) {
+    for (const k of PALETTE_KEYS) currentPalette[k].copy(targetPalette[k]);
+    applyAllPalettes();
+  }
+}
 
 // ============================================================================
-// 3. 1:1 严格对齐抖音原片全部 32 帧 (00:00.0 ~ 00:15.0) 的一镜到底连续运镜样条！
-//    00:00.0~00:01.2 纯黑奇点星火 -> 00:01.3~00:02.2 紫白分叉电弧闪电球 ->
-//    00:02.48 毛刺星爆冲击波+彩虹晕环 -> 00:02.97 360° 大爆炸星海爆射 ->
-//    00:03.48 上下双水平冲击波 -> 00:04.00 银盘地平线掠射 ->
-//    00:05.45 倾斜26°螺旋星河 -> 00:06.46 俯瞰双环与中心冰晶尖塔 ->
-//    00:06.93~00:07.56 镜头压低同时尖塔从内环拔地拉起成双曲漏斗 ->
-//    00:08.46~00:10.14 埃菲尔水晶尖塔冲顶与居中斜掠极光光刃 ->
-//    00:10.48 星环率先凝于树尖 -> 00:11.09~00:11.52 巨型透明星云天球成型胀满半屏 ->
-//    00:12.09 满屏360°太阳神光爆发 -> 00:12.6~00:15.0 史诗拉远揭示完整七层银钻圣诞树全景！
+// 3. 1:1 原片 32 帧真实一镜到底样条运镜 + 定格后 360° 自由环游与智能推近星云天球
 // ============================================================================
 const SPLINE_NODES = [
-  { t: 0.00,  pos: [0.0,  0.00,  8.80], look: [0.0, 0.00, 0.0], roll:  0.00, fov: 48 }, // shot_1 (00:00.0 纯黑奇点)
-  { t: 2.48,  pos: [0.0,  0.02,  8.60], look: [0.0, 0.00, 0.0], roll:  0.00, fov: 50 }, // shot_8 (00:02.48 毛刺星爆冲击波)
-  { t: 3.48,  pos: [0.0,  0.24,  9.00], look: [0.0, 0.06, 0.0], roll:  0.00, fov: 49 }, // shot_10 (00:03.48 上下双水平冲击波)
-  { t: 4.25,  pos: [0.0,  0.34,  8.90], look: [0.0, 0.12, 0.0], roll:  0.00, fov: 48 }, // shot_11 (00:04.0~4.5 银盘地平线)
-  { t: 5.45,  pos: [-1.4, 2.25,  7.55], look: [0.0, 0.06, 0.0], roll: -0.45, fov: 47 }, // shot_3 (00:05.45 倾斜螺旋星河)
-  { t: 6.46,  pos: [0.25, 6.85,  5.45], look: [0.0, 0.28, 0.0], roll: -0.10, fov: 46 }, // shot_5 (00:06.46 俯瞰双环尖塔)
-  { t: 7.05,  pos: [0.10, 3.15,  6.75], look: [0.0, 0.90, 0.0], roll: -0.02, fov: 48 }, // shot_6 (00:06.93 俯角降低尖塔拉高)
-  { t: 7.65,  pos: [0.0,  1.05,  6.35], look: [0.0, 1.80, 0.0], roll:  0.00, fov: 51 }, // shot_7 (00:07.56 发光双环拉成水晶漏斗)
-  { t: 8.46,  pos: [0.0,  0.84,  4.32], look: [0.0, 3.45, 0.0], roll:  0.04, fov: 54 }, // shot_9 (00:08.46 埃菲尔尖塔直冲画顶)
-  { t: 9.65,  pos: [0.16, 1.18,  4.18], look: [0.0, 3.72, 0.0], roll:  0.03, fov: 52 }, // shot_11/s83_1 (00:09.5~10.1 塔尖触顶+斜掠光刃)
-  { t: 10.52, pos: [0.0,  5.45,  3.25], look: [0.0, 6.18, 0.0], roll:  0.00, fov: 48 }, // s83_2 (00:10.48 星环率先凝于树尖)
-  { t: 11.48, pos: [0.0,  6.06,  2.18], look: [0.0, 6.55, 0.0], roll:  0.00, fov: 48 }, // s83_3~4 (00:11.1~11.5 巨型星云玻璃球填满半屏!)
-  { t: 12.10, pos: [0.0,  5.98,  2.58], look: [0.0, 6.48, 0.0], roll:  0.00, fov: 48 }, // s83_5 (00:12.09 满屏360°太阳神光爆发!)
-  { t: 12.88, pos: [0.0,  4.30,  5.45], look: [0.0, 5.15, 0.0], roll:  0.00, fov: 47 }, // s83_6~7 (00:12.6~13.1 史诗拉远揭示上层树冠)
-  { t: 14.35, pos: [0.0,  1.88, 10.05], look: [0.0, 3.42, 0.0], roll:  0.00, fov: 46 }, // s83_9~10 (00:14.35+ 完整七层银钻圣诞树全景定格!)
+  { t: 0.00,  pos: [0.0,  0.00,  8.80], look: [0.0, 0.00, 0.0], roll:  0.00, fov: 48 },
+  { t: 2.48,  pos: [0.0,  0.02,  8.60], look: [0.0, 0.00, 0.0], roll:  0.00, fov: 50 },
+  { t: 3.48,  pos: [0.0,  0.24,  9.00], look: [0.0, 0.06, 0.0], roll:  0.00, fov: 49 },
+  { t: 4.25,  pos: [0.0,  0.34,  8.90], look: [0.0, 0.12, 0.0], roll:  0.00, fov: 48 },
+  { t: 5.45,  pos: [-1.4, 2.25,  7.55], look: [0.0, 0.06, 0.0], roll: -0.45, fov: 47 },
+  { t: 6.46,  pos: [0.25, 6.85,  5.45], look: [0.0, 0.28, 0.0], roll: -0.10, fov: 46 },
+  { t: 7.05,  pos: [0.10, 3.15,  6.75], look: [0.0, 0.90, 0.0], roll: -0.02, fov: 48 },
+  { t: 7.65,  pos: [0.0,  1.05,  6.35], look: [0.0, 1.80, 0.0], roll:  0.00, fov: 51 },
+  { t: 8.46,  pos: [0.0,  0.84,  4.32], look: [0.0, 3.45, 0.0], roll:  0.04, fov: 54 },
+  { t: 9.65,  pos: [0.16, 1.18,  4.18], look: [0.0, 3.72, 0.0], roll:  0.03, fov: 52 },
+  { t: 10.52, pos: [0.0,  5.45,  3.25], look: [0.0, 6.18, 0.0], roll:  0.00, fov: 48 },
+  { t: 11.48, pos: [0.0,  6.06,  2.18], look: [0.0, 6.55, 0.0], roll:  0.00, fov: 48 },
+  { t: 12.10, pos: [0.0,  5.98,  2.58], look: [0.0, 6.48, 0.0], roll:  0.00, fov: 48 },
+  { t: 12.88, pos: [0.0,  4.30,  5.45], look: [0.0, 5.15, 0.0], roll:  0.00, fov: 47 },
+  { t: 14.35, pos: [0.0,  1.88, 10.05], look: [0.0, 3.42, 0.0], roll:  0.00, fov: 46 },
 ];
 
 const posCurve = new THREE.CatmullRomCurve3(
@@ -260,55 +300,369 @@ function evalScalar(t, key) {
   );
 }
 
-const tmpCamPos = new THREE.Vector3();
-const tmpLookAt = new THREE.Vector3();
-const replayBtn = document.getElementById('replay-btn');
+// 360° 自由环游与智能推近状态（仅在 14.5s 定格后或定格瞬间模式生效）
+const orbit = {
+  targetTheta: 0,
+  targetPhi: 0,
+  targetZoom: 1.0, // 1.0 = 全景标准距离，0.24 = 近赏树顶巨型星云天球，1.42 = 广角银河
+  theta: 0,
+  phi: 0,
+  zoom: 1.0,
+  userInteracted: false,
+};
 
-// 定格观赏全景树后的轻盈 3D 鼠标/触控视差微倾（同 pink-crystal-christmas-tree 丝滑手感！）
+function resetOrbit() {
+  orbit.targetTheta = 0;
+  orbit.targetPhi = 0;
+  orbit.targetZoom = 1.0;
+  orbit.userInteracted = false;
+}
+
 const pointerTarget = { x: 0, y: 0 };
 const pointerSmooth = { x: 0, y: 0 };
+const forcePreviewUi = new URLSearchParams(window.location.search).get('ui') === '1';
+let frozenChapterT = null; // 若用户选择定格某个电影瞬间，保存该时间点并允许 360° 自由环游
+
+let startMs = performance.now();
+let prevMs = startMs;
+let liveTime = 0;
+
+function isInteractiveNow() {
+  if (forcePreviewUi) return true;
+  if (CONFIG.fixedTime !== null || CONFIG.loop) return false;
+  return frozenChapterT !== null || liveTime >= 14.4;
+}
+
+// ============================================================================
+// 4. 丝滑 360° 拖拽环游 + 滚轮/双指缩放 + 轻触夜空放飞许愿星 + 双击回正
+// ============================================================================
+let dragPointerId = null;
+let dragStartX = 0;
+let dragStartY = 0;
+let dragLastX = 0;
+let dragLastY = 0;
+let dragMoved = 0;
+const activeTouches = new Map();
+let lastPinchDist = null;
+
+function handleWishImpact(count) {
+  ui.setWishCount(count);
+  symphony.playWishImpact();
+}
+
+function triggerScenicWish() {
+  if (liveTime < 14.2 && frozenChapterT === null && CONFIG.fixedTime === null) return;
+  wishComet.launchScenic(handleWishImpact);
+  symphony.playWishLaunch();
+  ui.showToast('✦ 许愿星已划破星河飞向星云天球', 2000);
+}
+
+canvas.addEventListener('pointerdown', (e) => {
+  if (!isInteractiveNow() || ui.isModalOpen()) return;
+  activeTouches.set(e.pointerId, { x: e.clientX, y: e.clientY });
+  if (activeTouches.size === 1) {
+    dragPointerId = e.pointerId;
+    dragStartX = dragLastX = e.clientX;
+    dragStartY = dragLastY = e.clientY;
+    dragMoved = 0;
+    canvas.setPointerCapture?.(e.pointerId);
+    document.body.classList.add('is-dragging');
+  } else {
+    dragPointerId = null;
+    const pts = [...activeTouches.values()];
+    lastPinchDist = Math.hypot(pts[0].x - pts[1].x, pts[0].y - pts[1].y);
+  }
+});
+
 window.addEventListener('pointermove', (e) => {
   pointerTarget.x = (e.clientX / Math.max(window.innerWidth, 1) - 0.5) * 2;
   pointerTarget.y = (e.clientY / Math.max(window.innerHeight, 1) - 0.5) * 2;
+
+  if (activeTouches.has(e.pointerId)) {
+    activeTouches.set(e.pointerId, { x: e.clientX, y: e.clientY });
+  }
+
+  if (activeTouches.size === 2 && isInteractiveNow()) {
+    const pts = [...activeTouches.values()];
+    const dist = Math.hypot(pts[0].x - pts[1].x, pts[0].y - pts[1].y);
+    if (lastPinchDist && dist > 10) {
+      const ratio = lastPinchDist / dist;
+      orbit.targetZoom = clamp(orbit.targetZoom * ratio, 0.24, 1.42);
+      orbit.userInteracted = true;
+    }
+    lastPinchDist = dist;
+    return;
+  }
+
+  if (dragPointerId !== e.pointerId || !isInteractiveNow()) return;
+  const dx = e.clientX - dragLastX;
+  const dy = e.clientY - dragLastY;
+  dragLastX = e.clientX;
+  dragLastY = e.clientY;
+  dragMoved += Math.hypot(dx, dy);
+
+  if (dragMoved > 5) {
+    orbit.userInteracted = true;
+    orbit.targetTheta -= dx * 0.0068;
+    orbit.targetPhi = clamp(orbit.targetPhi + dy * 0.0046, -0.34, 0.92);
+  }
 });
 
-function sampleCamera(t) {
+function finishPointer(e) {
+  activeTouches.delete(e.pointerId);
+  if (activeTouches.size < 2) lastPinchDist = null;
+  if (dragPointerId !== e.pointerId) return;
+
+  dragPointerId = null;
+  document.body.classList.remove('is-dragging');
+  canvas.releasePointerCapture?.(e.pointerId);
+
+  // 短轻触（拖拽位移 < 7px）且在全景树阶段：在点击处放飞一颗超新星许愿彗星！
+  if (dragMoved < 7 && isInteractiveNow() && frozenChapterT === null && !ui.isModalOpen()) {
+    wishComet.launchFromClient(e.clientX, e.clientY, camera, handleWishImpact);
+    symphony.playWishLaunch();
+  }
+}
+
+window.addEventListener('pointerup', finishPointer);
+window.addEventListener('pointercancel', finishPointer);
+
+canvas.addEventListener(
+  'wheel',
+  (e) => {
+    if (!isInteractiveNow() || ui.isModalOpen()) return;
+    e.preventDefault();
+    const factor = Math.exp(e.deltaY * 0.00085);
+    orbit.targetZoom = clamp(orbit.targetZoom * factor, 0.24, 1.42);
+    orbit.userInteracted = true;
+  },
+  { passive: false }
+);
+
+canvas.addEventListener('dblclick', () => {
+  if (!isInteractiveNow()) return;
+  resetOrbit();
+  ui.showToast('✦ 视角已丝滑回正', 1500);
+});
+
+// ============================================================================
+// 5. 高定极简 UI 与高清截图 / 15 秒电影级 WebM 录制器
+// ============================================================================
+let mediaRecorder = null;
+let recordStopTimer = null;
+let recordEndAt = 0;
+
+function takeSnapshot() {
+  composer.render();
+  const link = document.createElement('a');
+  link.download = `cosmic-crystal-christmas-tree-${targetThemeKey}.png`;
+  link.href = canvas.toDataURL('image/png');
+  link.click();
+}
+
+function startRecording() {
+  if (typeof MediaRecorder === 'undefined' || !canvas.captureStream) {
+    ui.showToast('当前浏览器不支持原生录制，可改用 📷 高清留影');
+    return;
+  }
+  if (mediaRecorder && mediaRecorder.state === 'recording') {
+    mediaRecorder.stop();
+    return;
+  }
+  const mime = MediaRecorder.isTypeSupported('video/webm;codecs=vp9')
+    ? 'video/webm;codecs=vp9'
+    : 'video/webm';
+  const stream = canvas.captureStream(30);
+  const chunks = [];
+  mediaRecorder = new MediaRecorder(stream, { mimeType: mime, videoBitsPerSecond: 6_500_000 });
+  mediaRecorder.ondataavailable = (ev) => {
+    if (ev.data && ev.data.size > 0) chunks.push(ev.data);
+  };
+  mediaRecorder.onstop = () => {
+    clearTimeout(recordStopTimer);
+    ui.setRecording(false);
+    const blob = new Blob(chunks, { type: 'video/webm' });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement('a');
+    a.href = url;
+    a.download = `cosmic-crystal-christmas-tree-${targetThemeKey}.webm`;
+    a.click();
+    setTimeout(() => URL.revokeObjectURL(url), 5000);
+    ui.showToast('🎬 15 秒电影级大片已导出保存');
+  };
+
+  // 从 00:00.0 奇点大爆炸开始干净录制完整 15.6 秒大片！
+  frozenChapterT = null;
+  CONFIG.fixedTime = null;
+  resetOrbit();
+  symphony.resetCues();
+  startMs = performance.now();
+  liveTime = 0;
+
+  const totalSec = 15.6;
+  recordEndAt = performance.now() + totalSec * 1000;
+  mediaRecorder.start();
+  ui.setRecording(true, totalSec);
+  recordStopTimer = setTimeout(() => {
+    if (mediaRecorder && mediaRecorder.state === 'recording') mediaRecorder.stop();
+  }, totalSec * 1000);
+}
+
+const ui = createStudioUi({
+  onWish: triggerScenicWish,
+  onSelectTheme: setTheme,
+  onJumpChapter: (ch) => {
+    CONFIG.fixedTime = null;
+    resetOrbit();
+    if (ch.freeze) {
+      frozenChapterT = ch.t;
+    } else {
+      frozenChapterT = null;
+      startMs = performance.now() - ch.t * 1000;
+      liveTime = ch.t;
+    }
+  },
+  onResumeLive: () => {
+    frozenChapterT = null;
+    resetOrbit();
+    startMs = performance.now() - 14.5 * 1000;
+    liveTime = 14.5;
+  },
+  onToggleAudio: () => symphony.toggle(),
+  onSnapshot: takeSnapshot,
+  onRecord: startRecording,
+  onReplay: () => {
+    frozenChapterT = null;
+    CONFIG.fixedTime = null;
+    resetOrbit();
+    wishComet.clearLanterns();
+    symphony.resetCues();
+    startMs = performance.now();
+    liveTime = 0;
+  },
+  onCleanChange: () => {},
+});
+
+// ============================================================================
+// 6. 相机融合与逐帧主循环
+// ============================================================================
+const tmpCamPos = new THREE.Vector3();
+const tmpLookAt = new THREE.Vector3();
+let cardShiftSmooth = 0;
+
+function sampleCamera(sceneT, clockT, dt) {
   const aspect = window.innerWidth / Math.max(window.innerHeight, 1);
+  const isWideDesktop = aspect >= 1.15;
   const portraitZScale = aspect < 1.0 ? clamp(1.42 / Math.max(aspect, 0.48), 1.2, 1.78) : 1.0;
-  const u = timeToU(t);
+
+  const u = timeToU(sceneT);
   posCurve.getPoint(u, tmpCamPos);
   lookCurve.getPoint(u, tmpLookAt);
   tmpCamPos.z *= portraitZScale;
 
-  // 14.35s 到达全景神树后，相机永久定格守望整棵树：叠加极轻柔的呼吸微晃 + 鼠标/手指 3D 视差微倾！
-  const holdWeight = smoothstep(14.1, 15.4, t);
+  // 平滑阻尼更新 360° 自由轨道与鼠标微视差
+  const damp = 1.0 - Math.exp(-Math.max(dt, 0.016) * 7.5);
+  orbit.theta += (orbit.targetTheta - orbit.theta) * damp;
+  orbit.phi += (orbit.targetPhi - orbit.phi) * damp;
+  orbit.zoom += (orbit.targetZoom - orbit.zoom) * damp;
+
+  const interactiveStage = isInteractiveNow();
+  const holdWeight =
+    frozenChapterT !== null || forcePreviewUi
+      ? 1.0
+      : CONFIG.fixedTime !== null
+        ? 0.0
+        : smoothstep(14.1, 15.3, sceneT);
+
+  // 右侧贺卡展示时，宽屏桌面端将圣诞树极轻柔左偏留出右侧深空诗意留白（绝不重叠树冠！）
+  const showCardRight =
+    interactiveStage &&
+    frozenChapterT === null &&
+    !orbit.userInteracted &&
+    !ui.isCleanMode() &&
+    isWideDesktop &&
+    sceneT >= 14.9;
+  const desiredShift = showCardRight ? 1.15 : 0.0;
+  if (forcePreviewUi) {
+    cardShiftSmooth = desiredShift;
+  } else {
+    cardShiftSmooth += (desiredShift - cardShiftSmooth) * (1.0 - Math.exp(-Math.max(dt, 0.016) * 3.6));
+  }
+
   if (holdWeight > 0.001) {
-    const idleTime = Math.max(0, t - 14.1);
-    const interactiveW = CONFIG.fixedTime !== null ? 0 : holdWeight;
+    // 若在定格全景树时用滚轮拉近，焦点智能平滑上移至树顶星云天球 (y=6.55)！
+    const orbFocusMix =
+      frozenChapterT === null ? smoothstep(0.62, 0.28, orbit.zoom) : 0.0;
+    const baseLookY = lerp(tmpLookAt.y, 6.55, orbFocusMix);
+    tmpLookAt.set(0, baseLookY, 0);
+
+    // 将样条终点向量转换为球坐标，再叠加 360° 轨道旋转与缩放
+    const offset = tmpCamPos.clone().sub(tmpLookAt);
+    const baseRadius = Math.max(offset.length(), 2.0);
+    const baseTheta = Math.atan2(offset.x, offset.z);
+    const basePhi = Math.asin(clamp(offset.y / baseRadius, -0.95, 0.95));
+
+    const r = baseRadius * lerp(1.0, orbit.zoom, holdWeight);
+    const th = baseTheta + orbit.theta * holdWeight;
+    const ph = clamp(basePhi + orbit.phi * holdWeight, -0.45, 1.25);
+
+    tmpCamPos.set(
+      tmpLookAt.x + r * Math.cos(ph) * Math.sin(th),
+      tmpLookAt.y + r * Math.sin(ph),
+      tmpLookAt.z + r * Math.cos(ph) * Math.cos(th)
+    );
+
+    // 呼吸微晃 + 轻盈鼠标 3D 视差微倾
+    const idleT = Math.max(0, clockT - 14.1);
     pointerSmooth.x += (pointerTarget.x - pointerSmooth.x) * 0.05;
     pointerSmooth.y += (pointerTarget.y - pointerSmooth.y) * 0.05;
+    const parallaxW = holdWeight * (orbit.userInteracted ? 0.35 : 1.0);
 
-    tmpCamPos.x += Math.sin(idleTime * 0.32) * 0.14 * holdWeight + pointerSmooth.x * 0.52 * interactiveW;
-    tmpCamPos.y += Math.cos(idleTime * 0.25) * 0.06 * holdWeight - pointerSmooth.y * 0.28 * interactiveW;
+    // 移动端竖屏定格展示贺卡时，微抬整棵树至画幅上半部分，彻底避免与底部诗句重叠！
+    const portraitCardLift =
+      aspect < 1.0 &&
+      interactiveStage &&
+      frozenChapterT === null &&
+      !orbit.userInteracted &&
+      !ui.isCleanMode() &&
+      sceneT >= 14.9
+        ? holdWeight
+        : 0.0;
+
+    tmpCamPos.x += Math.sin(idleT * 0.30) * 0.12 * holdWeight + pointerSmooth.x * 0.45 * parallaxW + cardShiftSmooth;
+    tmpCamPos.y += Math.cos(idleT * 0.24) * 0.05 * holdWeight - pointerSmooth.y * 0.24 * parallaxW - portraitCardLift * 1.15;
+    tmpLookAt.x += cardShiftSmooth * 0.92;
+    tmpLookAt.y -= portraitCardLift * 1.45;
   }
 
   return {
     pos: tmpCamPos,
     look: tmpLookAt,
-    roll: evalScalar(t, 'roll'),
-    fov: evalScalar(t, 'fov'),
+    roll: frozenChapterT !== null && orbit.userInteracted ? 0 : evalScalar(sceneT, 'roll'),
+    fov: evalScalar(sceneT, 'fov'),
   };
 }
 
-let startMs = performance.now();
+function renderFrame(sceneT, clockT, dt) {
+  // 1. 液态星光实时平滑渐变当前调色板
+  if (CONFIG.fixedTime === null) {
+    const blend = 1.0 - Math.exp(-Math.max(dt, 0.016) * 4.2);
+    let dirty = false;
+    for (const k of PALETTE_KEYS) {
+      const c = currentPalette[k];
+      const g = targetPalette[k];
+      if (Math.abs(c.r - g.r) + Math.abs(c.g - g.g) + Math.abs(c.b - g.b) > 0.0006) {
+        c.lerp(g, blend);
+        dirty = true;
+      }
+    }
+    if (dirty) applyAllPalettes();
+  }
 
-function renderFrame(t) {
-  // 00:00.0 ~ 00:02.55 严格纯黑虚空（仅奇点与紫白电弧闪电）；00:02.60 大爆炸瞬间绽放深空宇宙！
-  const cosmosVis = smoothstep(2.58, 3.55, t);
-
-  // 00:06.75 ~ 00:08.45 从发光双环中心无缝向上拔起成双曲水晶圣诞树！
-  const morph = smootherstep(6.75, 8.45, t);
-  const cam = sampleCamera(t);
+  // 2. 相机与后期参数（100% 保留原片 32 帧视觉节奏！）
+  const cosmosVis = smoothstep(2.58, 3.55, sceneT);
+  const morph = smootherstep(6.75, 8.45, sceneT);
+  const cam = sampleCamera(sceneT, clockT, dt);
 
   if (Math.abs(camera.fov - cam.fov) > 0.02) {
     camera.fov = cam.fov;
@@ -318,75 +672,94 @@ function renderFrame(t) {
   camera.up.set(Math.sin(cam.roll), Math.cos(cam.roll), 0).normalize();
   camera.lookAt(cam.look);
 
-  // 径向速度星轨：00:02.8~00:04.2 大爆炸地平线 + 00:07.8~00:10.2 尖塔冲顶 + 00:10.6~00:11.6 飙升巨球！
-  const warpBang = smoothstep(2.65, 3.05, t) * (1.0 - smoothstep(3.85, 4.55, t)) * 0.92;
-  const warpSpire = smoothstep(7.70, 8.45, t) * (1.0 - smoothstep(9.60, 10.45, t)) * 1.10;
-  const warpOrb = smoothstep(10.50, 11.15, t) * (1.0 - smoothstep(11.65, 12.25, t)) * 0.72;
+  // 3. 更新超新星许愿彗星与五重宇宙联动波纹
+  const wishFx = wishComet.update(CONFIG.fixedTime !== null ? 0 : dt, clockT, camera);
+
+  const warpBang = smoothstep(2.65, 3.05, sceneT) * (1.0 - smoothstep(3.85, 4.55, sceneT)) * 0.92;
+  const warpSpire = smoothstep(7.70, 8.45, sceneT) * (1.0 - smoothstep(9.60, 10.45, sceneT)) * 1.10;
+  const warpOrb = smoothstep(10.50, 11.15, sceneT) * (1.0 - smoothstep(11.65, 12.25, sceneT)) * 0.72;
   const warpAmount = Math.max(warpBang, warpSpire, warpOrb);
 
-  // 00:02.20 ~ 00:04.45 广角圆形彩虹光谱色散晕环（step_75_shot_8~11）
-  const haloBang = smoothstep(2.18, 2.46, t) * (1.0 - smoothstep(4.02, 4.48, t));
+  const haloBang = smoothstep(2.18, 2.46, sceneT) * (1.0 - smoothstep(4.02, 4.48, sceneT));
 
-  // 00:03.10 ~ 00:04.50 大爆炸上下双层水平冲击波光带（step_75_shot_10 处对称张开 ±0.28，shot_11 上波悬停 0.83）
-  const bandProg = smoothstep(3.02, 3.85, t);
+  const bandProg = smoothstep(3.02, 3.85, sceneT);
   const shockBandOffset = lerp(0.08, 0.33, bandProg);
-  const shockBandUpper = smoothstep(3.04, 3.30, t) * (1.0 - smoothstep(4.02, 4.60, t));
-  const shockBandLower = smoothstep(3.04, 3.30, t) * (1.0 - smoothstep(3.56, 3.92, t));
+  const shockBandUpper = smoothstep(3.04, 3.30, sceneT) * (1.0 - smoothstep(4.02, 4.60, sceneT));
+  const shockBandLower = smoothstep(3.04, 3.30, sceneT) * (1.0 - smoothstep(3.56, 3.92, sceneT));
 
-  // 00:08.5 ~ 00:10.4 右上角圆形彩虹棱镜炫光（step_77_shot_10~11）
-  const cornerPrism = smoothstep(8.55, 9.35, t) * (1.0 - smoothstep(9.95, 10.55, t));
+  const cornerPrism = smoothstep(8.55, 9.35, sceneT) * (1.0 - smoothstep(9.95, 10.55, sceneT));
 
-  // 大爆炸冲击波 & 12.09s 太阳神光爆发时微抬 Bloom 强化影院冲击力
-  const bangFlash = smoothstep(2.20, 2.50, t) * (1.0 - smoothstep(2.65, 3.15, t));
-  const sunFlash = smoothstep(11.75, 12.10, t) * (1.0 - smoothstep(12.25, 12.85, t));
-  bloomPass.strength = 0.48 + bangFlash * 0.24 + sunFlash * 0.22 + warpSpire * 0.08;
+  const bangFlash = smoothstep(2.20, 2.50, sceneT) * (1.0 - smoothstep(2.65, 3.15, sceneT));
+  const sunFlash = smoothstep(11.75, 12.10, sceneT) * (1.0 - smoothstep(12.25, 12.85, sceneT));
+  bloomPass.strength = 0.48 + bangFlash * 0.24 + sunFlash * 0.22 + warpSpire * 0.08 + wishFx.orbImpact * 0.20;
 
   lensPass.uniforms.uLensHalo.value = haloBang;
   lensPass.uniforms.uShockBandOffset.value = shockBandOffset;
   lensPass.uniforms.uShockBandUpper.value = shockBandUpper;
   lensPass.uniforms.uShockBandLower.value = shockBandLower;
   lensPass.uniforms.uCornerPrism.value = cornerPrism;
-  lensPass.uniforms.uAberration.value = 0.0012 + warpAmount * 0.0020 + bangFlash * 0.0032;
-  // 默认结束后永久定格观赏整棵神树（不黑屏）；仅在 ?loop=1 时于 15.0s 尾端淡黑无缝循环！
+  lensPass.uniforms.uAberration.value = 0.0012 + warpAmount * 0.0020 + bangFlash * 0.0032 + wishFx.orbImpact * 0.0022;
   lensPass.uniforms.uBlackFade.value =
-    CONFIG.fixedTime === null && CONFIG.loop ? easeInOutCubic(rangeProgress(t, 14.72, 15.00)) : 0.0;
+    CONFIG.fixedTime === null && CONFIG.loop ? easeInOutCubic(rangeProgress(sceneT, 14.72, 15.00)) : 0.0;
 
-  bigBang.update(t);
-  backdrop.update(t, warpAmount, cosmosVis);
-  vortex.update(t, morph, cam.roll);
-  tree.update(t, morph);
-  ribbons.update(t, morph);
-  orb.update(t, morph);
+  // 定格某一电影瞬间时，时间窗锁定在 sceneT，但粒子与星云仍随 clockT 鲜活呼吸！
+  const animT = frozenChapterT !== null ? sceneT : clockT;
+  bigBang.update(sceneT);
+  backdrop.update(animT, warpAmount, cosmosVis, wishFx.orbImpact);
+  vortex.update(sceneT, morph, cam.roll, wishFx.floorRippleR, wishFx.floorRippleStrength);
+  tree.update(sceneT, morph, wishFx.treeWaveY, wishFx.treeWaveStrength);
+  ribbons.update(sceneT, morph, wishFx.treeWaveY, wishFx.treeWaveStrength);
+  orb.update(sceneT, morph, wishFx.orbImpact);
 
   composer.render();
 
-  if (replayBtn) {
-    const showReplay = t >= 14.8 && !CONFIG.loop && CONFIG.fixedTime === null;
-    replayBtn.classList.toggle('is-visible', showReplay);
+  // 4. 音频剧情同步与零干扰 UI 状态切换
+  if (CONFIG.fixedTime === null && frozenChapterT === null) {
+    symphony.update(sceneT);
   }
+
+  const interactiveStage = isInteractiveNow();
+  document.body.classList.toggle('is-interactive', interactiveStage);
+
+  const isRecording = Boolean(mediaRecorder && mediaRecorder.state === 'recording');
+  if (isRecording) {
+    ui.setRecording(true, (recordEndAt - performance.now()) / 1000);
+  }
+
+  ui.updateVisibility({
+    t: sceneT,
+    isInteractiveStage: interactiveStage && !isRecording,
+    cardReceded: orbit.userInteracted || frozenChapterT !== null || orbit.zoom < 0.78,
+    hideAllForFixed: (CONFIG.fixedTime !== null && !forcePreviewUi) || CONFIG.loop,
+  });
 }
 
 function animate(now) {
   requestAnimationFrame(animate);
-  let t;
+  const dt = Math.min((now - prevMs) / 1000, 0.08);
+  prevMs = now;
+
+  let sceneT;
+  let clockT;
   if (CONFIG.fixedTime !== null) {
-    t = CONFIG.fixedTime;
+    sceneT = CONFIG.fixedTime;
+    clockT = CONFIG.fixedTime;
   } else {
-    t = (now - startMs) / 1000;
+    clockT = (now - startMs) / 1000;
     if (CONFIG.loop) {
-      t = t % CONFIG.loopDuration;
+      clockT = clockT % CONFIG.loopDuration;
     }
+    liveTime = clockT;
+    sceneT = frozenChapterT !== null ? frozenChapterT : clockT;
   }
-  renderFrame(t);
+
+  renderFrame(sceneT, clockT, dt);
 }
 
-if (replayBtn) {
-  replayBtn.addEventListener('click', () => {
-    CONFIG.fixedTime = null;
-    startMs = performance.now();
-    replayBtn.classList.remove('is-visible');
-  });
-}
+// 供调试与自动化验证快速激发许愿特效
+window.__COSMOS_SIMULATE_WISH__ = () => {
+  wishComet.launchScenic(handleWishImpact);
+};
 
 window.addEventListener('resize', () => {
   const w = window.innerWidth;
@@ -404,6 +777,7 @@ window.addEventListener('resize', () => {
   tree.onResize();
   ribbons.onResize();
   orb.onResize();
+  wishComet.onResize();
 });
 
 requestAnimationFrame(animate);

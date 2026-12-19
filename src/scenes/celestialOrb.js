@@ -25,6 +25,11 @@ export function createCelestialOrb({ starTex, sunburstTex }) {
       uTime: { value: 0 },
       uOpacity: { value: 0 },
       uWideMode: { value: 0 },
+      uWishImpact: { value: 0 },
+      uVoidCol: { value: new THREE.Color('#141c47') },
+      uBlueCol: { value: new THREE.Color('#3d5cb8') },
+      uVioletCol: { value: new THREE.Color('#7561bd') },
+      uPeachCol: { value: new THREE.Color('#ffdbc2') },
     },
     vertexShader: /* glsl */ `
       varying vec3 vLocalPos;
@@ -42,6 +47,11 @@ export function createCelestialOrb({ starTex, sunburstTex }) {
       uniform float uTime;
       uniform float uOpacity;
       uniform float uWideMode;
+      uniform float uWishImpact;
+      uniform vec3 uVoidCol;
+      uniform vec3 uBlueCol;
+      uniform vec3 uVioletCol;
+      uniform vec3 uPeachCol;
 
       varying vec3 vLocalPos;
       varying vec3 vNormalW;
@@ -97,13 +107,13 @@ export function createCelestialOrb({ starTex, sunburstTex }) {
         float dustLane = smoothstep(0.32, 0.72, n2);
         float spiralArm = 0.5 + 0.5 * sin(ang * 2.0 - rad * 5.2 + n1 * 3.2 - t);
 
-        // 深邃宇宙级配色（严格压低暗部至 0.08~0.35，确保 ACES + Bloom 后层次惊艳，绝不发白发灰！）
-        vec3 voidIndigo = vec3(0.08, 0.11, 0.28);
-        vec3 cosmicBlue = vec3(0.24, 0.36, 0.72);
-        vec3 twilightViolet = vec3(0.46, 0.38, 0.74);
-        vec3 iceMist = vec3(0.62, 0.76, 0.96);
-        vec3 warmRose = vec3(0.84, 0.58, 0.66);
-        vec3 peachCore = vec3(1.0, 0.86, 0.76);
+        // 深邃宇宙级配色（支持四大高定光谱实时平滑过渡，严格压低暗部层次绝不过曝！）
+        vec3 voidIndigo = uVoidCol;
+        vec3 cosmicBlue = uBlueCol;
+        vec3 twilightViolet = uVioletCol;
+        vec3 iceMist = mix(uBlueCol, vec3(0.88, 0.94, 1.0), 0.55);
+        vec3 warmRose = mix(uVioletCol, uPeachCol, 0.45);
+        vec3 peachCore = uPeachCol;
 
         vec3 col = mix(voidIndigo, cosmicBlue, smoothstep(0.22, 0.68, n1));
         col = mix(col, twilightViolet, smoothstep(0.35, 0.78, dustLane) * 0.68);
@@ -125,11 +135,11 @@ export function createCelestialOrb({ starTex, sunburstTex }) {
         float bottomFlare = smoothstep(0.02, -0.88, vLocalPos.y) * uWideMode;
         col = mix(col, vec3(1.0, 0.96, 0.86), bottomFlare * 0.82);
 
-        // 锐利通透的冰白玻璃球折射边缘（fresnel 细边）
+        // 锐利通透的冰白玻璃球折射边缘（fresnel 细边）+ 许愿落球超新星璀璨脉动
         float rimLine = pow(1.0 - ndotv, 4.2);
-        col = mix(col, vec3(0.86, 0.92, 1.0), clamp(fresnel * 0.55 + rimLine * 0.78, 0.0, 0.95));
+        col = mix(col, vec3(0.86, 0.92, 1.0), clamp(fresnel * 0.55 + rimLine * 0.78 + uWishImpact * 0.32, 0.0, 0.95));
 
-        gl_FragColor = vec4(col * (0.86 + bottomFlare * 0.25), uOpacity * 0.93);
+        gl_FragColor = vec4(col * (0.86 + bottomFlare * 0.25 + uWishImpact * 0.45), uOpacity * 0.93);
       }
     `,
     transparent: true,
@@ -366,7 +376,17 @@ export function createCelestialOrb({ starTex, sunburstTex }) {
   baseFlare.renderOrder = 5;
   group.add(baseFlare);
 
-  function update(t, morph) {
+  function applyPalette(palette) {
+    innerMat.uniforms.uVoidCol.value.copy(palette.orbVoid);
+    innerMat.uniforms.uBlueCol.value.copy(palette.orbBlue);
+    innerMat.uniforms.uVioletCol.value.copy(palette.orbViolet);
+    innerMat.uniforms.uPeachCol.value.copy(palette.orbPeach);
+    raysMatA.color.copy(palette.sunburstA);
+    raysMatB.color.copy(palette.sunburstB);
+    baseFlareMat.color.copy(palette.sunburstA);
+  }
+
+  function update(t, morph, wishImpact = 0.0) {
     // 1:1 复刻原片三段式天球封神高潮 (step_83_shot_2 ~ shot_10)：
     // 1. 10.10s ~ 10.75s (shot_2): 5,600 颗星海蕾丝光环率先在树尖四周凝结成型！
     // 2. 10.60s ~ 11.80s (shot_3~4): 透明深空星云玻璃球于光环中央凝实并微胀至全屏视觉高潮！
@@ -378,7 +398,10 @@ export function createCelestialOrb({ starTex, sunburstTex }) {
     const orbBodyVis = smoothstep(10.52, 11.08, t);
     const burstSurge = smoothstep(11.68, 12.08, t) * (1.0 - smoothstep(12.22, 13.05, t));
     const wideMode = smoothstep(12.20, 13.45, t);
-    const swell = 1.0 + smoothstep(10.90, 11.55, t) * (1.0 - smoothstep(11.95, 12.75, t)) * 0.14;
+    const swell =
+      1.0 +
+      smoothstep(10.90, 11.55, t) * (1.0 - smoothstep(11.95, 12.75, t)) * 0.14 +
+      wishImpact * 0.18;
     const pop = lerp(0.68, 1.0, orbBodyVis) * swell;
 
     innerOrb.visible = orbBodyVis > 0.004;
@@ -393,35 +416,36 @@ export function createCelestialOrb({ starTex, sunburstTex }) {
     innerMat.uniforms.uTime.value = t;
     innerMat.uniforms.uOpacity.value = orbBodyVis;
     innerMat.uniforms.uWideMode.value = Math.max(wideMode, burstSurge * 0.38);
+    innerMat.uniforms.uWishImpact.value = wishImpact;
     shellMat.uniforms.uOpacity.value = orbBodyVis;
 
     // 12.09s 神光爆发后蕾丝光环柔和淡退，突出 360° 放射太阳神光！
-    const haloFade = 1.0 - wideMode * 0.42 - burstSurge * 0.35;
+    const haloFade = 1.0 - wideMode * 0.42 - burstSurge * 0.35 + wishImpact * 0.45;
     haloMat.uniforms.uTime.value = t;
     haloMat.uniforms.uOpacity.value = haloVis * clamp(haloFade, 0.35, 1.0);
     haloRingMat.uniforms.uTime.value = t;
-    haloRingMat.uniforms.uOpacity.value = haloVis * lerp(1.0, 0.22, Math.max(wideMode, burstSurge));
+    haloRingMat.uniforms.uOpacity.value = haloVis * clamp(lerp(1.0, 0.22, Math.max(wideMode, burstSurge)) + wishImpact * 0.45, 0.0, 1.0);
 
     // 12.09s (step_83_shot_5) 满屏爆发丝滑 360° 太阳神光且完整保留球内深空蓝紫桃白星云层次！
-    const rayActive = Math.max(burstSurge, wideMode);
-    const rayScale = lerp(2.2, 5.4, wideMode) + burstSurge * 2.1;
+    const rayActive = Math.max(burstSurge, wideMode, wishImpact);
+    const rayScale = lerp(2.2, 5.4, wideMode) + burstSurge * 2.1 + wishImpact * 2.3;
     sunburstA.visible = rayActive > 0.01;
     sunburstB.visible = rayActive > 0.01;
     sunburstA.scale.set(rayScale, rayScale, 1);
     raysMatA.rotation = t * 0.035;
-    raysMatA.opacity = clamp(burstSurge * 0.92 + wideMode * 0.96, 0.0, 0.98);
+    raysMatA.opacity = clamp(burstSurge * 0.92 + wideMode * 0.96 + wishImpact * 0.35, 0.0, 1.0);
 
     sunburstB.scale.set(rayScale * 0.82, rayScale * 0.82, 1);
     raysMatB.rotation = -t * 0.055 + 0.35;
-    raysMatB.opacity = clamp(burstSurge * 0.72 + wideMode * 0.68, 0.0, 0.90);
+    raysMatB.opacity = clamp(burstSurge * 0.72 + wideMode * 0.68 + wishImpact * 0.45, 0.0, 0.98);
 
-    baseFlare.scale.setScalar(lerp(0.45, 1.25, wideMode) + burstSurge * 0.65);
-    baseFlareMat.opacity = clamp(orbBodyVis * 0.22 + burstSurge * 0.76 + wideMode * 0.90, 0.0, 0.96);
+    baseFlare.scale.setScalar(lerp(0.45, 1.25, wideMode) + burstSurge * 0.65 + wishImpact * 0.75);
+    baseFlareMat.opacity = clamp(orbBodyVis * 0.22 + burstSurge * 0.76 + wideMode * 0.90 + wishImpact * 0.45, 0.0, 1.0);
   }
 
   function onResize() {
     haloMat.uniforms.uPixelRatio.value = Math.min(window.devicePixelRatio, 1.5);
   }
 
-  return { group, update, onResize };
+  return { group, applyPalette, update, onResize };
 }

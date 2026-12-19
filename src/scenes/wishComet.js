@@ -1,0 +1,552 @@
+import * as THREE from 'three';
+import { clamp, lerp } from '../timeline.js';
+
+/**
+ * 独创「超新星许愿彗星 + 守护星灯 + 深空流星雨 + 五重宇宙联动波纹」驱动引擎：
+ * - 点击夜空任意点（或点击 ✦ 许愿），在 3D 空间放飞一颗拖曳丝光彗尾与 260 颗碎星尾迹的许愿彗星
+ * - 彗星划出优雅揽月弧线精准落入树顶星云天球 (0, 6.72, 0)，瞬间触发五重联动：
+ *   1. 天球超新星脉动 + 360° 扩散星环冲击波
+ *   2. 自树顶向下流淌过七重水晶树冠的流金能量浪潮 (treeWaveY)
+ *   3. 树底 34,000 颗银河星毯的双层引力波涟漪 (floorRippleR)
+ *   4. 深空背景划落双子流星
+ *   5. 留下一颗永久环绕神树起舞的守护许愿星灯（最多 24 颗）
+ */
+export function createWishComet({ starTex, glintTex, streakTex }) {
+  const group = new THREE.Group();
+  const ORB_TARGET = new THREE.Vector3(0, 6.72, 0);
+
+  const tintColor = new THREE.Color('#fde68a');
+  const wishCount = { value: 0 };
+
+  // ===== 1. 活跃飞行中的许愿彗星（支持同时连放最多 4 颗） =====
+  const activeComets = [];
+  const MAX_COMETS = 4;
+  const TRAIL_SEGS = 44;
+
+  function createCometSlot() {
+    const slotGroup = new THREE.Group();
+    slotGroup.visible = false;
+
+    const headCoreMat = new THREE.SpriteMaterial({
+      map: starTex,
+      color: new THREE.Color('#ffffff'),
+      transparent: true,
+      opacity: 1.0,
+      blending: THREE.AdditiveBlending,
+      depthWrite: false,
+    });
+    const headCore = new THREE.Sprite(headCoreMat);
+    headCore.scale.set(0.65, 0.65, 1);
+    headCore.renderOrder = 14;
+
+    const headGlintMat = new THREE.SpriteMaterial({
+      map: glintTex,
+      color: tintColor.clone(),
+      transparent: true,
+      opacity: 0.95,
+      blending: THREE.AdditiveBlending,
+      depthWrite: false,
+    });
+    const headGlint = new THREE.Sprite(headGlintMat);
+    headGlint.scale.set(1.25, 1.25, 1);
+    headGlint.renderOrder = 15;
+
+    // 丝滑渐隐彗尾折线
+    const trailPos = new Float32Array((TRAIL_SEGS + 1) * 3);
+    const trailCol = new Float32Array((TRAIL_SEGS + 1) * 3);
+    const trailGeo = new THREE.BufferGeometry();
+    trailGeo.setAttribute('position', new THREE.BufferAttribute(trailPos, 3));
+    trailGeo.setAttribute('color', new THREE.BufferAttribute(trailCol, 3));
+    const trailMat = new THREE.LineBasicMaterial({
+      vertexColors: true,
+      transparent: true,
+      opacity: 0.92,
+      blending: THREE.AdditiveBlending,
+      depthWrite: false,
+    });
+    const trailLine = new THREE.Line(trailGeo, trailMat);
+    trailLine.frustumCulled = false;
+    trailLine.renderOrder = 13;
+
+    // 彗尾散落微星尘（72 颗/彗星）
+    const wakeCount = 72;
+    const wakePos = new Float32Array(wakeCount * 3);
+    const wakeSeed = new Float32Array(wakeCount * 3);
+    const wakeGeo = new THREE.BufferGeometry();
+    wakeGeo.setAttribute('position', new THREE.BufferAttribute(wakePos, 3));
+    wakeGeo.setAttribute('aSeed', new THREE.BufferAttribute(wakeSeed, 3));
+    const wakeMat = new THREE.ShaderMaterial({
+      uniforms: {
+        uColor: { value: tintColor.clone() },
+        uOpacity: { value: 0 },
+        uPixelRatio: { value: Math.min(window.devicePixelRatio, 1.5) },
+        uMap: { value: starTex },
+      },
+      vertexShader: /* glsl */ `
+        attribute vec3 aSeed;
+        uniform float uPixelRatio;
+        varying float vAlpha;
+        void main() {
+          vAlpha = aSeed.y;
+          vec4 mvPosition = modelViewMatrix * vec4(position, 1.0);
+          gl_PointSize = clamp(aSeed.x * uPixelRatio * (34.0 / max(-mvPosition.z, 1.0)), 1.0, 14.0);
+          gl_Position = projectionMatrix * mvPosition;
+        }
+      `,
+      fragmentShader: /* glsl */ `
+        uniform sampler2D uMap;
+        uniform vec3 uColor;
+        uniform float uOpacity;
+        varying float vAlpha;
+        void main() {
+          if (vAlpha <= 0.005 || uOpacity <= 0.005) discard;
+          vec4 tex = texture2D(uMap, gl_PointCoord);
+          if (tex.a < 0.015) discard;
+          vec3 col = mix(uColor, vec3(1.0), tex.r * 0.65);
+          gl_FragColor = vec4(col * 1.25, tex.a * vAlpha * uOpacity);
+        }
+      `,
+      transparent: true,
+      blending: THREE.AdditiveBlending,
+      depthWrite: false,
+    });
+    const wakePoints = new THREE.Points(wakeGeo, wakeMat);
+    wakePoints.frustumCulled = false;
+    wakePoints.renderOrder = 13;
+
+    slotGroup.add(trailLine, wakePoints, headCore, headGlint);
+    group.add(slotGroup);
+
+    return {
+      group: slotGroup,
+      headCore,
+      headGlint,
+      headGlintMat,
+      trailGeo,
+      trailPos,
+      trailCol,
+      wakeGeo,
+      wakePos,
+      wakeSeed,
+      wakeMat,
+      wakeCount,
+      active: false,
+      elapsed: 0,
+      duration: 1.05,
+      p0: new THREE.Vector3(),
+      p1: new THREE.Vector3(),
+      p2: new THREE.Vector3(),
+      p3: ORB_TARGET.clone(),
+      impacted: false,
+      onImpact: null,
+    };
+  }
+
+  for (let i = 0; i < MAX_COMETS; i++) {
+    activeComets.push(createCometSlot());
+  }
+
+  // ===== 2. 击中天球时爆发的 3D 扩散冲击光环（在 y = 6.72 处向四周盛放） =====
+  const impactRingGeo = new THREE.RingGeometry(0.45, 0.65, 96, 1);
+  const impactRingMat = new THREE.ShaderMaterial({
+    uniforms: {
+      uColor: { value: tintColor.clone() },
+      uOpacity: { value: 0 },
+    },
+    vertexShader: /* glsl */ `
+      varying vec2 vPos;
+      void main() {
+        vPos = position.xy;
+        gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0);
+      }
+    `,
+    fragmentShader: /* glsl */ `
+      uniform vec3 uColor;
+      uniform float uOpacity;
+      varying vec2 vPos;
+      void main() {
+        if (uOpacity <= 0.004) discard;
+        float r = length(vPos);
+        float d = (r - 0.55) / 0.10;
+        float env = exp(-d * d * 4.5);
+        vec3 col = mix(uColor, vec3(1.0), env * 0.65);
+        gl_FragColor = vec4(col * 1.4, env * uOpacity);
+      }
+    `,
+    transparent: true,
+    blending: THREE.AdditiveBlending,
+    depthWrite: false,
+    side: THREE.DoubleSide,
+  });
+  const impactRing = new THREE.Mesh(impactRingGeo, impactRingMat);
+  impactRing.position.copy(ORB_TARGET);
+  impactRing.visible = false;
+  impactRing.renderOrder = 12;
+  group.add(impactRing);
+
+  // ===== 3. 永久环绕神树的守护许愿星灯（最多 24 颗，每许一个愿点亮一颗！） =====
+  const MAX_LANTERNS = 24;
+  const lanterns = [];
+  for (let i = 0; i < MAX_LANTERNS; i++) {
+    const coreMat = new THREE.SpriteMaterial({
+      map: glintTex,
+      color: tintColor.clone(),
+      transparent: true,
+      opacity: 0,
+      blending: THREE.AdditiveBlending,
+      depthWrite: false,
+    });
+    const sp = new THREE.Sprite(coreMat);
+    sp.visible = false;
+    sp.renderOrder = 11;
+    group.add(sp);
+    lanterns.push({
+      sprite: sp,
+      mat: coreMat,
+      active: false,
+      bornAt: 0,
+      angle0: (i / MAX_LANTERNS) * Math.PI * 2 + (i % 3) * 0.4,
+      speed: 0.18 + (i % 5) * 0.045,
+      height: 1.2 + ((i * 1.37) % 4.9),
+      radius: 1.85 + ((i * 0.73) % 2.9),
+      phase: i * 1.9,
+    });
+  }
+
+  // ===== 4. 深空偶发流星 & 许愿双子流星（razor-thin 电影级流星划过夜空！） =====
+  const MAX_METEORS = 4;
+  const meteors = [];
+  for (let i = 0; i < MAX_METEORS; i++) {
+    const mat = new THREE.SpriteMaterial({
+      map: streakTex,
+      color: new THREE.Color('#eef6ff'),
+      transparent: true,
+      opacity: 0,
+      blending: THREE.AdditiveBlending,
+      depthWrite: false,
+    });
+    const sp = new THREE.Sprite(mat);
+    sp.visible = false;
+    sp.renderOrder = 2;
+    group.add(sp);
+    meteors.push({
+      sprite: sp,
+      mat,
+      active: false,
+      elapsed: 0,
+      duration: 0.95,
+      start: new THREE.Vector3(),
+      end: new THREE.Vector3(),
+    });
+  }
+
+  let nextAmbientMeteorT = 17.5;
+
+  function spawnMeteor(delayOffset = 0, isWarm = false) {
+    const slot = meteors.find((m) => !m.active) || meteors[0];
+    slot.active = true;
+    slot.elapsed = -delayOffset;
+    slot.duration = 0.85 + Math.random() * 0.35;
+    const fromRight = Math.random() < 0.7;
+    const sx = (fromRight ? 1 : -1) * (6.0 + Math.random() * 11.0);
+    const sy = 6.2 + Math.random() * 5.8;
+    const sz = -14.0 - Math.random() * 8.0;
+    slot.start.set(sx, sy, sz);
+    slot.end.set(sx + (fromRight ? -1 : 1) * (10.5 + Math.random() * 5.5), sy - (4.2 + Math.random() * 2.5), sz);
+    slot.mat.color.copy(isWarm ? tintColor : new THREE.Color('#e0f2fe'));
+    slot.mat.rotation = Math.atan2(slot.end.y - slot.start.y, slot.end.x - slot.start.x);
+    slot.sprite.visible = false;
+  }
+
+  // 五重联动能量状态
+  let impactClock = 99.0;
+  let impactActive = false;
+
+  const raycaster = new THREE.Raycaster();
+  const ndc = new THREE.Vector2();
+  const hitPlane = new THREE.Plane(new THREE.Vector3(0, 0, 1), -0.6);
+  const hitWorld = new THREE.Vector3();
+
+  function evalCubic(p0, p1, p2, p3, u, target) {
+    const inv = 1.0 - u;
+    const b0 = inv * inv * inv;
+    const b1 = 3.0 * inv * inv * u;
+    const b2 = 3.0 * inv * u * u;
+    const b3 = u * u * u;
+    target.set(
+      b0 * p0.x + b1 * p1.x + b2 * p2.x + b3 * p3.x,
+      b0 * p0.y + b1 * p1.y + b2 * p2.y + b3 * p3.y,
+      b0 * p0.z + b1 * p1.z + b2 * p2.z + b3 * p3.z
+    );
+    return target;
+  }
+
+  function launchFromWorld(startPos, onImpact = null) {
+    const slot = activeComets.find((c) => !c.active) || activeComets[0];
+    slot.active = true;
+    slot.elapsed = 0;
+    slot.duration = 1.05;
+    slot.impacted = false;
+    slot.onImpact = onImpact;
+
+    slot.p0.copy(startPos);
+    const sideSign = startPos.x >= 0 ? 1 : -1;
+    slot.p1.set(startPos.x * 0.92 + sideSign * 1.4, Math.max(startPos.y + 1.8, 3.6), startPos.z + 1.6);
+    slot.p2.set(sideSign * 1.1, 7.65, 1.35);
+    slot.p3.copy(ORB_TARGET);
+
+    // 初始化尾迹全部在起点
+    for (let i = 0; i <= TRAIL_SEGS; i++) {
+      slot.trailPos[i * 3] = startPos.x;
+      slot.trailPos[i * 3 + 1] = startPos.y;
+      slot.trailPos[i * 3 + 2] = startPos.z;
+    }
+    for (let i = 0; i < slot.wakeCount; i++) {
+      slot.wakeSeed[i * 3] = 0.45 + Math.random() * 1.25;
+      slot.wakeSeed[i * 3 + 1] = 0.0;
+      slot.wakeSeed[i * 3 + 2] = Math.random();
+    }
+    slot.group.visible = true;
+    slot.headGlintMat.color.copy(tintColor);
+    slot.wakeMat.uniforms.uColor.value.copy(tintColor);
+  }
+
+  function launchFromClient(clientX, clientY, camera, onImpact = null) {
+    ndc.x = (clientX / Math.max(window.innerWidth, 1)) * 2 - 1;
+    ndc.y = -(clientY / Math.max(window.innerHeight, 1)) * 2 + 1;
+    raycaster.setFromCamera(ndc, camera);
+    // 让点击平面始终正对当前轨道相机，无论 360° 转到哪个角度点击都自然精准！
+    const camDir = new THREE.Vector3();
+    camera.getWorldDirection(camDir);
+    hitPlane.setFromNormalAndCoplanarPoint(camDir.negate(), new THREE.Vector3(0, 3.2, 0));
+    if (!raycaster.ray.intersectPlane(hitPlane, hitWorld)) {
+      hitWorld.set(ndc.x * 4.2, 3.2 + ndc.y * 2.8, 1.2);
+    }
+    hitWorld.x = clamp(hitWorld.x, -6.2, 6.2);
+    hitWorld.y = clamp(hitWorld.y, 0.5, 7.6);
+    hitWorld.z = clamp(hitWorld.z, -5.5, 5.5);
+    launchFromWorld(hitWorld, onImpact);
+  }
+
+  function launchScenic(onImpact = null) {
+    const side = Math.random() < 0.5 ? -1 : 1;
+    const p = new THREE.Vector3(
+      side * (3.8 + Math.random() * 2.0),
+      1.6 + Math.random() * 2.8,
+      1.5 + Math.random() * 1.8
+    );
+    launchFromWorld(p, onImpact);
+  }
+
+  function setTintColor(col) {
+    tintColor.copy(col);
+    impactRingMat.uniforms.uColor.value.copy(col);
+    for (const l of lanterns) {
+      if (l.active) l.mat.color.copy(col);
+    }
+  }
+
+  const tmpPos = new THREE.Vector3();
+
+  function update(dt, t, camera) {
+    // 1. 更新飞行中的许愿彗星
+    for (const c of activeComets) {
+      if (!c.active) continue;
+      c.elapsed += dt;
+      const u = clamp(c.elapsed / c.duration, 0, 1);
+      // 略带加速俯冲入球感
+      const eased = u < 0.5 ? 2 * u * u : 1 - Math.pow(-2 * u + 2, 2) / 2;
+
+      evalCubic(c.p0, c.p1, c.p2, c.p3, eased, tmpPos);
+      c.headCore.position.copy(tmpPos);
+      c.headGlint.position.copy(tmpPos);
+
+      const fadeHead = u < 0.92 ? 1.0 : (1.0 - u) / 0.08;
+      c.headCore.material.opacity = fadeHead;
+      c.headGlintMat.opacity = fadeHead * (0.85 + 0.15 * Math.sin(t * 28.0));
+      c.headGlint.scale.setScalar((1.05 + 0.25 * Math.sin(t * 24.0)) * (0.7 + fadeHead * 0.45));
+
+      // 更新丝滑彗尾采样
+      const tailSpan = 0.26;
+      for (let i = 0; i <= TRAIL_SEGS; i++) {
+        const f = i / TRAIL_SEGS;
+        const sampleU = clamp(eased - f * tailSpan, 0, 1);
+        evalCubic(c.p0, c.p1, c.p2, c.p3, sampleU, tmpPos);
+        c.trailPos[i * 3] = tmpPos.x;
+        c.trailPos[i * 3 + 1] = tmpPos.y;
+        c.trailPos[i * 3 + 2] = tmpPos.z;
+
+        const w = Math.pow(1.0 - f, 1.8) * fadeHead;
+        c.trailCol[i * 3] = lerp(tintColor.r, 1.0, 1.0 - f) * w;
+        c.trailCol[i * 3 + 1] = lerp(tintColor.g, 1.0, 1.0 - f) * w;
+        c.trailCol[i * 3 + 2] = lerp(tintColor.b, 1.0, 1.0 - f) * w;
+      }
+      c.trailGeo.attributes.position.needsUpdate = true;
+      c.trailGeo.attributes.color.needsUpdate = true;
+
+      // 更新尾迹微星尘
+      for (let i = 0; i < c.wakeCount; i++) {
+        const frac = i / c.wakeCount;
+        const sampleU = clamp(eased - frac * 0.34, 0, 1);
+        evalCubic(c.p0, c.p1, c.p2, c.p3, sampleU, tmpPos);
+        const jitter = frac * 0.45;
+        const seed = c.wakeSeed[i * 3 + 2] * 6.283;
+        c.wakePos[i * 3] = tmpPos.x + Math.cos(seed + t * 2.5) * jitter;
+        c.wakePos[i * 3 + 1] = tmpPos.y + Math.sin(seed * 1.7 + t * 2.2) * jitter - frac * 0.16;
+        c.wakePos[i * 3 + 2] = tmpPos.z + Math.sin(seed + t * 1.8) * jitter;
+        c.wakeSeed[i * 3 + 1] = Math.pow(1.0 - frac, 1.5) * (0.55 + 0.45 * Math.sin(t * 14.0 + seed));
+      }
+      c.wakeGeo.attributes.position.needsUpdate = true;
+      c.wakeGeo.attributes.aSeed.needsUpdate = true;
+      c.wakeMat.uniforms.uOpacity.value = fadeHead;
+
+      // 精准落入树顶星云天球，引爆五重宇宙联动！
+      if (u >= 0.96 && !c.impacted) {
+        c.impacted = true;
+        impactActive = true;
+        impactClock = 0.0;
+        wishCount.value++;
+
+        // 点亮一颗新的永久环绕守护许愿星灯
+        const lantern = lanterns[(wishCount.value - 1) % MAX_LANTERNS];
+        lantern.active = true;
+        lantern.bornAt = t;
+        lantern.mat.color.copy(tintColor);
+        lantern.sprite.visible = true;
+
+        // 划落双子流星！
+        spawnMeteor(0.0, true);
+        spawnMeteor(0.26, false);
+
+        if (typeof c.onImpact === 'function') {
+          c.onImpact(wishCount.value);
+        }
+      }
+
+      if (u >= 1.0) {
+        c.active = false;
+        c.group.visible = false;
+      }
+    }
+
+    // 2. 计算五重宇宙联动实时参数
+    let orbImpact = 0;
+    let treeWaveY = 9.0;
+    let treeWaveStrength = 0;
+    let floorRippleR = 0;
+    let floorRippleStrength = 0;
+
+    if (impactActive) {
+      impactClock += dt;
+      // 天球脉动 & 3D 冲击波光环（0.0s ~ 1.45s）
+      const ringP = clamp(impactClock / 1.35, 0, 1);
+      orbImpact = Math.exp(-impactClock * 2.4) * clamp(impactClock / 0.08, 0, 1);
+      impactRing.visible = ringP < 1.0;
+      if (impactRing.visible && camera) {
+        impactRing.quaternion.copy(camera.quaternion);
+        const rs = lerp(0.95, 5.2, 1.0 - Math.pow(1.0 - ringP, 2.5));
+        impactRing.scale.setScalar(rs);
+        impactRingMat.uniforms.uOpacity.value = Math.pow(1.0 - ringP, 1.8) * 0.95;
+      }
+
+      // 树冠自顶向下流金瀑布能量波（0.05s ~ 1.55s，从 y = 6.9 滑落至 y = -0.3）
+      const treeP = clamp((impactClock - 0.04) / 1.42, 0, 1);
+      if (treeP > 0 && treeP < 1) {
+        treeWaveY = lerp(6.95, -0.35, treeP);
+        treeWaveStrength = Math.sin(treeP * Math.PI) * 1.15;
+      }
+
+      // 树底 34,000 颗银河星毯双层引力波涟漪（1.05s ~ 3.05s，从 r = 0 扩散至 r = 9.4）
+      const floorP = clamp((impactClock - 0.95) / 1.95, 0, 1);
+      if (floorP > 0 && floorP < 1) {
+        floorRippleR = lerp(0.2, 9.4, Math.pow(floorP, 0.85));
+        floorRippleStrength = Math.sin(floorP * Math.PI) * (1.0 - floorP * 0.35);
+      }
+
+      if (impactClock > 3.2) {
+        impactActive = false;
+        impactRing.visible = false;
+      }
+    }
+
+    // 3. 更新永久环绕神树的守护许愿星灯
+    for (const l of lanterns) {
+      if (!l.active) continue;
+      const age = Math.max(0, t - l.bornAt);
+      const fadeIn = clamp(age / 0.8, 0, 1);
+      const a = l.angle0 + t * l.speed;
+      const y = l.height + Math.sin(t * 1.4 + l.phase) * 0.22;
+      const r = l.radius * (0.94 + 0.06 * Math.sin(t * 0.8 + l.phase));
+      l.sprite.position.set(Math.cos(a) * r, y, Math.sin(a) * r);
+      const tw = 0.62 + 0.38 * Math.sin(t * 3.8 + l.phase);
+      l.sprite.scale.setScalar(lerp(0.22, 0.42, tw) * fadeIn);
+      l.mat.opacity = tw * fadeIn * 0.86;
+    }
+
+    // 4. 定格观赏后每 7~11 秒偶发一颗极细自然深空流星
+    if (t >= nextAmbientMeteorT) {
+      spawnMeteor(0, false);
+      nextAmbientMeteorT = t + 7.5 + Math.random() * 4.5;
+    }
+
+    for (const m of meteors) {
+      if (!m.active) continue;
+      m.elapsed += dt;
+      if (m.elapsed < 0) {
+        m.sprite.visible = false;
+        continue;
+      }
+      const p = clamp(m.elapsed / m.duration, 0, 1);
+      if (p >= 1.0) {
+        m.active = false;
+        m.sprite.visible = false;
+        continue;
+      }
+      m.sprite.visible = true;
+      m.sprite.position.lerpVectors(m.start, m.end, p);
+      const env = Math.sin(p * Math.PI);
+      m.sprite.scale.set(lerp(1.4, 4.6, env), 0.14, 1);
+      m.mat.opacity = env * 0.85;
+    }
+
+    return {
+      orbImpact,
+      treeWaveY,
+      treeWaveStrength,
+      floorRippleR,
+      floorRippleStrength,
+    };
+  }
+
+  function clearLanterns() {
+    wishCount.value = 0;
+    impactActive = false;
+    impactRing.visible = false;
+    for (const l of lanterns) {
+      l.active = false;
+      l.sprite.visible = false;
+    }
+    for (const c of activeComets) {
+      c.active = false;
+      c.group.visible = false;
+    }
+  }
+
+  function onResize() {
+    const pr = Math.min(window.devicePixelRatio, 1.5);
+    for (const c of activeComets) {
+      c.wakeMat.uniforms.uPixelRatio.value = pr;
+    }
+  }
+
+  return {
+    group,
+    launchFromClient,
+    launchScenic,
+    setTintColor,
+    clearLanterns,
+    getWishCount: () => wishCount.value,
+    update,
+    onResize,
+  };
+}

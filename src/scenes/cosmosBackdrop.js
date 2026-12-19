@@ -50,7 +50,7 @@ export function createCosmosBackdrop({ starTex, glintTex, nebulaTex }) {
     const s = (isDustSpine ? 5.2 : 9.8) + rand() * 7.8;
     sp.scale.set(s * (1.45 + rand() * 0.5), s * (0.62 + rand() * 0.35), 1);
     milkyWayGroup.add(sp);
-    cloudSprites.push({ mat, baseOp });
+    cloudSprites.push({ mat, baseOp, role: pick < 0.44 ? 0 : pick < 0.72 ? 1 : 2, origCol: col.clone() });
   }
 
   // 15,000 颗极细写实银河微星（带真实星团聚簇感，复刻原片 00:10 繁密银河星海！）
@@ -312,20 +312,29 @@ export function createCosmosBackdrop({ starTex, glintTex, nebulaTex }) {
   });
   group.add(new THREE.Points(hGeo, hMat));
 
-  function update(t, warpAmount, cosmosVis = 1.0) {
+  function applyPalette(palette) {
+    for (let i = 0; i < cloudSprites.length; i++) {
+      const item = cloudSprites[i];
+      if (item.role === 0) item.mat.color.copy(palette.skyA);
+      else if (item.role === 1) item.mat.color.copy(palette.skyB);
+      else item.mat.color.copy(item.origCol).lerp(palette.aurora, 0.35);
+    }
+  }
+
+  function update(t, warpAmount, cosmosVis = 1.0, wishBoost = 0.0) {
     // 00:00 ~ 00:02.5 宇宙大爆炸前严格纯黑虚空，大爆炸瞬间绽放深空银河与漫天星海！
     group.visible = cosmosVis > 0.003;
     if (!group.visible) return;
 
     mwMat.uniforms.uTime.value = t;
-    mwMat.uniforms.uVis.value = cosmosVis;
+    mwMat.uniforms.uVis.value = cosmosVis * (1.0 + wishBoost * 0.25);
     warpMat.uniforms.uTime.value = t;
     warpMat.uniforms.uWarp.value = warpAmount;
     warpMat.uniforms.uVis.value = cosmosVis;
     hMat.uniforms.uTime.value = t;
-    hMat.uniforms.uVis.value = cosmosVis;
+    hMat.uniforms.uVis.value = cosmosVis * (1.0 + wishBoost * 0.32);
     for (let i = 0; i < cloudSprites.length; i++) {
-      cloudSprites[i].mat.opacity = cloudSprites[i].baseOp * cosmosVis;
+      cloudSprites[i].mat.opacity = cloudSprites[i].baseOp * cosmosVis * (1.0 + wishBoost * 0.28);
     }
   }
 
@@ -336,5 +345,5 @@ export function createCosmosBackdrop({ starTex, glintTex, nebulaTex }) {
     warpMat.uniforms.uAspect.value = width / Math.max(height, 1);
   }
 
-  return { group, update, onResize };
+  return { group, applyPalette, update, onResize };
 }

@@ -84,6 +84,12 @@ export function createCrystalTree({ starTex, glintTex }) {
       uTime: { value: 0 },
       uMorph: { value: 0 },
       uSpireShape: { value: 0 },
+      uDeepCol: { value: new THREE.Color('#24295c') },
+      uMidCol: { value: new THREE.Color('#adb7fa') },
+      uEdgeCol: { value: new THREE.Color('#7dd3fc') },
+      uWishCol: { value: new THREE.Color('#fde68a') },
+      uWishWaveY: { value: 9.0 },
+      uWishStrength: { value: 0.0 },
     },
     vertexShader: /* glsl */ `
       attribute vec3 aMeta;
@@ -97,6 +103,7 @@ export function createCrystalTree({ starTex, glintTex }) {
       varying vec3 vViewDir;
       varying float vUnfurl;
       varying float vHeightNorm;
+      varying float vWorldY;
 
       void main() {
         vUv = uv;
@@ -132,6 +139,7 @@ export function createCrystalTree({ starTex, glintTex }) {
         );
 
         vec4 wp = modelMatrix * vec4(finalPos, 1.0);
+        vWorldY = wp.y;
         vec3 rotN = vec3(normal.x * ct - normal.z * st, normal.y, normal.x * st + normal.z * ct);
         vNormalW = normalize(mat3(modelMatrix) * rotN);
         vViewDir = normalize(cameraPosition - wp.xyz);
@@ -141,6 +149,12 @@ export function createCrystalTree({ starTex, glintTex }) {
     fragmentShader: /* glsl */ `
       uniform float uTime;
       uniform float uSpireShape;
+      uniform vec3 uDeepCol;
+      uniform vec3 uMidCol;
+      uniform vec3 uEdgeCol;
+      uniform vec3 uWishCol;
+      uniform float uWishWaveY;
+      uniform float uWishStrength;
 
       varying vec2 vUv;
       varying vec3 vMeta;
@@ -148,6 +162,7 @@ export function createCrystalTree({ starTex, glintTex }) {
       varying vec3 vViewDir;
       varying float vUnfurl;
       varying float vHeightNorm;
+      varying float vWorldY;
 
       void main() {
         if (vUnfurl <= 0.02) discard;
@@ -168,31 +183,33 @@ export function createCrystalTree({ starTex, glintTex }) {
         vec3 V = normalize(vViewDir);
         float fresnel = pow(1.0 - abs(dot(N, V)), 1.75);
 
-        // 1:1 原片高定色彩：
-        // - 尖塔期 (uSpireShape=1): 烟熏月光紫玻璃 (#6b5cc4 -> #a78bfa -> #e9d5ff) + 底部蓝青极光浪 (#38bdf8)！
-        // - 全景期 (uSpireShape=0): 幽蓝紫晶内衬 -> 丰盈冰银白霜 -> 钻白霜尖 + 树顶雪峰加亮！
-        vec3 deepGlass = mix(vec3(0.14, 0.16, 0.36), vec3(0.24, 0.18, 0.46), uSpireShape);
-        vec3 iceLavender = mix(vec3(0.68, 0.72, 0.98), vec3(0.66, 0.58, 0.98), uSpireShape);
-        vec3 iceCyan = vec3(0.45, 0.78, 0.99);
+        // 支持四大高定光谱实时平滑流转（默认 opal 100% 保持原片钻白/月光紫/冰蓝配色）
+        vec3 deepGlass = mix(uDeepCol * 0.62, vec3(0.24, 0.18, 0.46), uSpireShape * 0.65);
+        vec3 iceLavender = mix(uMidCol, vec3(0.66, 0.58, 0.98), uSpireShape * 0.55);
+        vec3 iceCyan = uEdgeCol;
         vec3 frostWhite = vec3(0.97, 0.98, 1.0);
 
         float tintWave = 0.5 + 0.5 * sin(angleU * 2.0 + vMeta.x * 4.0 - uTime * 0.7);
         vec3 midCol = mix(iceLavender, iceCyan, tintWave * 0.62);
         vec3 bodyCol = mix(deepGlass, midCol, 0.48 + silk * 0.44);
 
-        // 00:04.5/00:06 底部蓝青/品红极光折射色（精准还原 step_49_shot_1 & step_29_shot_1 塔底极光浪！）
+        // 00:04.5/00:06 底部蓝青/品红极光折射色
         float baseAurora = (1.0 - smoothstep(0.08, 0.48, vHeightNorm)) * uSpireShape;
         vec3 auroraTint = mix(vec3(0.22, 0.78, 1.0), vec3(0.86, 0.48, 0.98), 0.5 + 0.5 * sin(angleU * 3.0 + uTime));
         bodyCol = mix(bodyCol, auroraTint, baseAurora * 0.42);
 
-        // 树尖最高层雪白冰晶高光（确保 00:07.3 & 00:11.4 刺入天球下三分之一的树尖晶莹雪白！）
+        // 许愿能量瀑布：自树顶滑落七层树冠的丝绒流金高光浪潮！
+        float wishBand = exp(-pow((vWorldY - uWishWaveY) * 1.15, 2.0)) * uWishStrength;
+        bodyCol = mix(bodyCol, mix(uWishCol, vec3(1.0), 0.45), clamp(wishBand * 0.85, 0.0, 0.92));
+
+        // 树尖最高层雪白冰晶高光
         float summitSnow = smoothstep(0.76, 0.98, vHeightNorm) * (1.0 - uSpireShape * 0.5);
         bodyCol = mix(bodyCol, frostWhite, clamp(fresnel * 0.62 + tipFrost * 0.78 + summitSnow * 0.55, 0.0, 0.96));
 
-        float alpha = neckFade * featherMask * silk * (0.048 + fresnel * 0.14 + tipFrost * 0.21 + uSpireShape * 0.048 + summitSnow * 0.09);
+        float alpha = neckFade * featherMask * silk * (0.048 + fresnel * 0.14 + tipFrost * 0.21 + uSpireShape * 0.048 + summitSnow * 0.09 + wishBand * 0.18);
         alpha *= smoothstep(0.02, 0.35, vUnfurl);
         if (alpha < 0.004) discard;
-        gl_FragColor = vec4(bodyCol * (0.94 + tipFrost * 0.50 + fresnel * 0.34), clamp(alpha, 0.0, 0.80));
+        gl_FragColor = vec4(bodyCol * (0.94 + tipFrost * 0.50 + fresnel * 0.34 + wishBand * 0.65), clamp(alpha, 0.0, 0.88));
       }
     `,
     transparent: true,
@@ -276,6 +293,7 @@ export function createCrystalTree({ starTex, glintTex }) {
       uTime: { value: 0 },
       uMorph: { value: 0 },
       uSpireShape: { value: 0 },
+      uTintCol: { value: new THREE.Color('#adb7fa') },
     },
     vertexShader: /* glsl */ `
       attribute vec4 aMeta;
@@ -308,6 +326,7 @@ export function createCrystalTree({ starTex, glintTex }) {
     fragmentShader: /* glsl */ `
       uniform float uTime;
       uniform float uSpireShape;
+      uniform vec3 uTintCol;
       varying vec2 vUv;
       varying float vSeed;
       varying float vLocalM;
@@ -318,7 +337,7 @@ export function createCrystalTree({ starTex, glintTex }) {
         float profile = exp(-crossD * crossD * 7.0);
         float along = sin(vUv.x * 3.14159);
         float pulse = 0.65 + 0.35 * sin(vUv.x * 14.0 - uTime * 3.8 + vSeed * 20.0);
-        vec3 col = mix(vec3(0.72, 0.68, 0.99), vec3(0.98, 0.98, 1.0), 0.45 + vUv.x * 0.45);
+        vec3 col = mix(uTintCol, vec3(0.98, 0.98, 1.0), 0.45 + vUv.x * 0.45);
         float alpha = profile * along * pulse * (0.11 + uSpireShape * 0.22) * smoothstep(0.03, 0.35, vLocalM);
         if (alpha < 0.004) discard;
         gl_FragColor = vec4(col * 1.15, clamp(alpha, 0.0, 0.92));
@@ -451,6 +470,11 @@ export function createCrystalTree({ starTex, glintTex }) {
       uTime: { value: 0 },
       uMorph: { value: 0 },
       uSpireShape: { value: 0 },
+      uThemeTint: { value: new THREE.Color('#ffffff') },
+      uThemeMix: { value: 0.0 },
+      uWishCol: { value: new THREE.Color('#fde68a') },
+      uWishWaveY: { value: 9.0 },
+      uWishStrength: { value: 0.0 },
       uPixelRatio: { value: Math.min(window.devicePixelRatio, 1.5) },
       uMap: { value: starTex },
     },
@@ -462,6 +486,11 @@ export function createCrystalTree({ starTex, glintTex }) {
       uniform float uTime;
       uniform float uMorph;
       uniform float uSpireShape;
+      uniform vec3 uThemeTint;
+      uniform float uThemeMix;
+      uniform vec3 uWishCol;
+      uniform float uWishWaveY;
+      uniform float uWishStrength;
       uniform float uPixelRatio;
 
       varying vec3 vColor;
@@ -497,13 +526,16 @@ export function createCrystalTree({ starTex, glintTex }) {
         vec4 mvPosition = modelViewMatrix * vec4(pos, 1.0);
         float tw = 0.45 + 0.55 * sin(uTime * (2.6 + aMeta.z * 4.2) + aMeta.y);
 
-        // 00:04.5/00:06 塔内偏暖金星火闪烁，00:10 展成丰盈雪钻星辉！
-        vec3 spireWarm = mix(color, vec3(1.0, 0.88, 0.48), step(0.68, aMeta.z) * uSpireShape * 0.85);
-        vColor = mix(spireWarm, vec3(1.0), aTip * 0.40 * localM);
-        vAlpha = tw * (0.44 + aTip * 0.32) * smoothstep(0.05, 0.35, localM);
+        float wishBand = exp(-pow((pos.y - uWishWaveY) * 1.1, 2.0)) * uWishStrength * localM;
 
-        float sz = aMeta.x * uPixelRatio * (32.0 / max(-mvPosition.z, 1.0));
-        gl_PointSize = clamp(sz, 1.0, 10.5);
+        vec3 baseCol = mix(color, mix(color, uThemeTint, 0.55), uThemeMix);
+        vec3 spireWarm = mix(baseCol, vec3(1.0, 0.88, 0.48), step(0.68, aMeta.z) * uSpireShape * 0.85);
+        vColor = mix(spireWarm, vec3(1.0), aTip * 0.40 * localM);
+        vColor = mix(vColor, mix(uWishCol, vec3(1.0), 0.45), clamp(wishBand * 0.85, 0.0, 0.95));
+        vAlpha = clamp((tw * (0.44 + aTip * 0.32) + wishBand * 0.65) * smoothstep(0.05, 0.35, localM), 0.0, 1.0);
+
+        float sz = aMeta.x * (1.0 + wishBand * 0.72) * uPixelRatio * (32.0 / max(-mvPosition.z, 1.0));
+        gl_PointSize = clamp(sz, 1.0, 13.0);
         gl_Position = projectionMatrix * mvPosition;
       }
     `,
@@ -576,6 +608,9 @@ export function createCrystalTree({ starTex, glintTex }) {
       uTime: { value: 0 },
       uMorph: { value: 0 },
       uSpireShape: { value: 0 },
+      uWishCol: { value: new THREE.Color('#fde68a') },
+      uWishWaveY: { value: 9.0 },
+      uWishStrength: { value: 0.0 },
       uPixelRatio: { value: Math.min(window.devicePixelRatio, 1.5) },
       uMap: { value: glintTex },
     },
@@ -584,6 +619,9 @@ export function createCrystalTree({ starTex, glintTex }) {
       uniform float uTime;
       uniform float uMorph;
       uniform float uSpireShape;
+      uniform vec3 uWishCol;
+      uniform float uWishWaveY;
+      uniform float uWishStrength;
       uniform float uPixelRatio;
 
       varying vec3 vColor;
@@ -602,13 +640,16 @@ export function createCrystalTree({ starTex, glintTex }) {
 
         float rawSin = 0.5 + 0.5 * sin(uTime * (2.8 + aMeta.z * 3.8) + aMeta.y);
         float flash = 0.38 + 0.62 * pow(rawSin, 2.2);
+        float wishBand = exp(-pow((pos.y - uWishWaveY) * 1.1, 2.0)) * uWishStrength * localM;
 
         vec4 mvPosition = modelViewMatrix * vec4(pos, 1.0);
-        vColor = mix(color, vec3(1.0, 0.90, 0.58), uSpireShape * 0.72) * (1.1 + flash * 0.52);
-        vAlpha = flash * smoothstep(0.35, 0.92, localM) * mix(1.0, 0.40, uSpireShape);
+        vec3 baseCol = mix(color, vec3(1.0, 0.90, 0.58), uSpireShape * 0.72);
+        baseCol = mix(baseCol, uWishCol, clamp(wishBand * 0.75, 0.0, 0.85));
+        vColor = baseCol * (1.1 + flash * 0.52 + wishBand * 0.68);
+        vAlpha = clamp((flash + wishBand * 0.55) * smoothstep(0.35, 0.92, localM) * mix(1.0, 0.40, uSpireShape), 0.0, 1.0);
 
-        float sz = aMeta.x * mix(1.0, 0.42, uSpireShape) * (0.76 + flash * 0.38) * uPixelRatio * (46.0 / max(-mvPosition.z, 1.2));
-        gl_PointSize = clamp(sz, 1.5, 54.0);
+        float sz = aMeta.x * mix(1.0, 0.42, uSpireShape) * (0.76 + flash * 0.38 + wishBand * 0.55) * uPixelRatio * (46.0 / max(-mvPosition.z, 1.2));
+        gl_PointSize = clamp(sz, 1.5, 62.0);
         gl_Position = projectionMatrix * mvPosition;
       }
     `,
@@ -634,7 +675,19 @@ export function createCrystalTree({ starTex, glintTex }) {
   jewelGlints.renderOrder = 6;
   group.add(jewelGlints);
 
-  function update(t, morph) {
+  function applyPalette(palette, isDefaultOpal = true) {
+    canopyMat.uniforms.uDeepCol.value.copy(palette.canopyDeep);
+    canopyMat.uniforms.uMidCol.value.copy(palette.canopyMid);
+    canopyMat.uniforms.uEdgeCol.value.copy(palette.canopyEdge);
+    canopyMat.uniforms.uWishCol.value.copy(palette.wishTint);
+    filamentMat.uniforms.uTintCol.value.copy(palette.canopyMid);
+    pMat.uniforms.uThemeTint.value.copy(palette.canopyMid);
+    pMat.uniforms.uThemeMix.value = isDefaultOpal ? 0.0 : 0.62;
+    pMat.uniforms.uWishCol.value.copy(palette.wishTint);
+    gMat.uniforms.uWishCol.value.copy(palette.wishTint);
+  }
+
+  function update(t, morph, wishWaveY = 9.0, wishStrength = 0.0) {
     group.visible = morph > 0.002;
     if (!group.visible) return;
 
@@ -649,6 +702,8 @@ export function createCrystalTree({ starTex, glintTex }) {
     canopyMat.uniforms.uTime.value = t;
     canopyMat.uniforms.uMorph.value = morph;
     canopyMat.uniforms.uSpireShape.value = spireShape;
+    canopyMat.uniforms.uWishWaveY.value = wishWaveY;
+    canopyMat.uniforms.uWishStrength.value = wishStrength;
 
     filamentMat.uniforms.uTime.value = t;
     filamentMat.uniforms.uMorph.value = morph;
@@ -657,10 +712,14 @@ export function createCrystalTree({ starTex, glintTex }) {
     pMat.uniforms.uTime.value = t;
     pMat.uniforms.uMorph.value = morph;
     pMat.uniforms.uSpireShape.value = spireShape;
+    pMat.uniforms.uWishWaveY.value = wishWaveY;
+    pMat.uniforms.uWishStrength.value = wishStrength;
 
     gMat.uniforms.uTime.value = t;
     gMat.uniforms.uMorph.value = morph;
     gMat.uniforms.uSpireShape.value = spireShape;
+    gMat.uniforms.uWishWaveY.value = wishWaveY;
+    gMat.uniforms.uWishStrength.value = wishStrength;
   }
 
   function onResize() {
@@ -669,5 +728,5 @@ export function createCrystalTree({ starTex, glintTex }) {
     gMat.uniforms.uPixelRatio.value = pr;
   }
 
-  return { group, update, onResize };
+  return { group, applyPalette, update, onResize };
 }

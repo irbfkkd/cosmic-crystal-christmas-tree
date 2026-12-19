@@ -72,6 +72,9 @@ export function createGalacticVortex({ starTex, glintTex, streakTex }) {
   const basePoolMat = new THREE.ShaderMaterial({
     uniforms: {
       uOpacity: { value: 0 },
+      uGoldTint: { value: new THREE.Color('#ffea9e') },
+      uRippleR: { value: 0 },
+      uRippleStrength: { value: 0 },
     },
     vertexShader: /* glsl */ `
       varying vec2 vUv;
@@ -82,6 +85,9 @@ export function createGalacticVortex({ starTex, glintTex, streakTex }) {
     `,
     fragmentShader: /* glsl */ `
       uniform float uOpacity;
+      uniform vec3 uGoldTint;
+      uniform float uRippleR;
+      uniform float uRippleStrength;
       varying vec2 vUv;
       void main() {
         if (uOpacity <= 0.002) discard;
@@ -90,9 +96,14 @@ export function createGalacticVortex({ starTex, glintTex, streakTex }) {
         float core = exp(-r * r * 42.0);
         float gold = exp(-r * r * 11.0);
         float outer = pow(1.0 - r, 3.2) * 0.14;
-        vec3 col = mix(vec3(0.28, 0.32, 0.62), vec3(0.99, 0.80, 0.38), clamp(gold * 1.5, 0.0, 1.0));
-        col = mix(col, vec3(1.0, 0.99, 0.94), core);
-        float alpha = (core * 0.82 + gold * 0.34 + outer) * uOpacity;
+        // 许愿落入天球后从树底扩散的双层宇宙引力波涟漪光环！
+        float worldR = r * 5.5;
+        float rip1 = exp(-pow((worldR - uRippleR) * 2.1, 2.0));
+        float rip2 = exp(-pow((worldR - max(uRippleR - 1.35, 0.0)) * 2.6, 2.0)) * 0.55;
+        float ripple = (rip1 + rip2) * uRippleStrength * (1.0 - smoothstep(0.72, 1.0, r));
+        vec3 col = mix(vec3(0.28, 0.32, 0.62), uGoldTint, clamp(gold * 1.45 + ripple * 0.9, 0.0, 1.0));
+        col = mix(col, vec3(1.0, 0.99, 0.95), clamp(core + ripple * 0.55, 0.0, 1.0));
+        float alpha = (core * 0.82 + gold * 0.34 + outer + ripple * 0.58) * uOpacity;
         gl_FragColor = vec4(col, clamp(alpha, 0.0, 1.0));
       }
     `,
@@ -637,6 +648,9 @@ export function createGalacticVortex({ starTex, glintTex, streakTex }) {
       uMorph: { value: 0 },
       uEyeDim: { value: 0 },
       uGlobalVis: { value: 0 },
+      uFloorTint: { value: new THREE.Color('#ffea9e') },
+      uRippleR: { value: 0 },
+      uRippleStrength: { value: 0 },
       uMap: { value: starTex },
     },
     vertexShader: /* glsl */ `
@@ -648,6 +662,9 @@ export function createGalacticVortex({ starTex, glintTex, streakTex }) {
       uniform float uPixelRatio;
       uniform float uMorph;
       uniform float uEyeDim;
+      uniform vec3 uFloorTint;
+      uniform float uRippleR;
+      uniform float uRippleStrength;
 
       varying vec3 vColor;
       varying float vAlpha;
@@ -657,18 +674,23 @@ export function createGalacticVortex({ starTex, glintTex, streakTex }) {
         float angle = aOrbit.y - uTime * aOrbit.w * mix(1.1, 0.42, uMorph);
         float eyeMask = mix(1.0, smoothstep(2.05, 2.60, aOrbit.x), uEyeDim);
 
-        vec3 pos = vec3(cos(angle) * settledR, aOrbit.z, sin(angle) * settledR);
+        // 许愿引力波涟漪扫过星毯时，粒子立体微微托起并闪耀星辉！
+        float rip1 = exp(-pow((settledR - uRippleR) * 1.35, 2.0));
+        float rip2 = exp(-pow((settledR - max(uRippleR - 1.55, 0.0)) * 1.65, 2.0)) * 0.55;
+        float ripple = (rip1 + rip2) * uRippleStrength * uMorph;
+
+        vec3 pos = vec3(cos(angle) * settledR, aOrbit.z + ripple * 0.24, sin(angle) * settledR);
         vec4 mvPosition = modelViewMatrix * vec4(pos, 1.0);
         float tw = 0.48 + 0.52 * sin(uTime * (2.0 + aMeta.z * 3.8) + aMeta.y);
 
         // 树底中央暖金星海流光，外围柔和渐隐入纯黑宇宙
-        vec3 tinted = mix(color, vec3(1.0, 0.91, 0.64), uMorph * (1.0 - smoothstep(0.25, 3.6, settledR)) * 0.72);
-        vColor = tinted;
+        vec3 tinted = mix(color, uFloorTint, uMorph * clamp((1.0 - smoothstep(0.25, 3.6, settledR)) * 0.72 + ripple * 0.85, 0.0, 1.0));
+        vColor = mix(tinted, vec3(1.0), ripple * 0.55);
         float radialFade = 1.0 - smoothstep(4.2, 8.6, settledR) * 0.88;
-        vAlpha = tw * radialFade * eyeMask * mix(0.64, 0.84, uMorph);
+        vAlpha = clamp((tw * radialFade * mix(0.64, 0.84, uMorph) + ripple * 0.62) * eyeMask, 0.0, 1.0);
 
-        float sz = aMeta.x * uPixelRatio * (28.0 / max(-mvPosition.z, 1.1));
-        gl_PointSize = clamp(sz, 1.0, 6.5);
+        float sz = aMeta.x * (1.0 + ripple * 0.85) * uPixelRatio * (28.0 / max(-mvPosition.z, 1.1));
+        gl_PointSize = clamp(sz, 1.0, 8.2);
         gl_Position = projectionMatrix * mvPosition;
       }
     `,
@@ -798,7 +820,13 @@ export function createGalacticVortex({ starTex, glintTex, streakTex }) {
   warpDiscMesh.frustumCulled = false;
   group.add(warpDiscMesh);
 
-  function update(t, morph, cameraRoll = 0) {
+  function applyPalette(palette) {
+    basePoolMat.uniforms.uGoldTint.value.copy(palette.floorTint);
+    discMat.uniforms.uFloorTint.value.copy(palette.floorTint);
+    coreGoldHaloMat.color.copy(palette.floorTint);
+  }
+
+  function update(t, morph, cameraRoll = 0, rippleR = 0, rippleStrength = 0) {
     // 00:00.0 ~ 00:02.60 为纯黑奇点与电弧大爆炸期，星系盘严格隐身，于 00:02.68 大爆炸瞬间绽放！
     const galReveal = smoothstep(2.65, 3.15, t);
     group.visible = galReveal > 0.003;
@@ -827,6 +855,8 @@ export function createGalacticVortex({ starTex, glintTex, streakTex }) {
     coreGoldHaloMat.opacity = lerp(0.68, 0.48, morph) * coreDip * galReveal;
 
     basePoolMat.uniforms.uOpacity.value = morph * 0.76 * galReveal;
+    basePoolMat.uniforms.uRippleR.value = rippleR;
+    basePoolMat.uniforms.uRippleStrength.value = rippleStrength;
 
     const beamVis = (horizonWin + tiltWin * 0.95) * (1.0 - overheadWindow * 0.98) * galReveal;
     equatorialBeam.visible = beamVis > 0.005;
@@ -915,6 +945,8 @@ export function createGalacticVortex({ starTex, glintTex, streakTex }) {
     discMat.uniforms.uMorph.value = morph;
     discMat.uniforms.uEyeDim.value = eyeDarkWin;
     discMat.uniforms.uGlobalVis.value = galReveal;
+    discMat.uniforms.uRippleR.value = rippleR;
+    discMat.uniforms.uRippleStrength.value = rippleStrength;
 
     wdMat.uniforms.uTime.value = t;
     wdMat.uniforms.uWarpOpacity.value = horizonWin * galReveal;
@@ -928,5 +960,5 @@ export function createGalacticVortex({ starTex, glintTex, streakTex }) {
     wdMat.uniforms.uAspect.value = width / Math.max(height, 1);
   }
 
-  return { group, update, onResize };
+  return { group, applyPalette, update, onResize };
 }

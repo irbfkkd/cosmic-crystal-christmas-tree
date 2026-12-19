@@ -3,8 +3,11 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
-  <title>Cosmic Crystal Christmas Tree</title>
+  <title>Cosmic Crystal Christmas Tree · 星河凝树</title>
   <link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'><text y='26' font-size='26'>✨</text></svg>" />
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Allura&family=Cormorant+Garamond:ital,wght@0,400;1,500;1,600&family=Noto+Serif+SC:wght@300;400;500&display=swap" rel="stylesheet" />
   <link rel="stylesheet" href="./style.css" />
   <script type="importmap">
     {
@@ -17,7 +20,130 @@
 </head>
 <body>
   <canvas id="scene"></canvas>
-  <button id="replay-btn" class="replay-btn" type="button" title="从头重播">↻ Replay</button>
+
+  <!-- 开场极隐微音效轻触角标（纯享/定格截图时自动隐藏） -->
+  <button id="intro-audio-btn" class="intro-audio-btn" type="button" title="开启 / 关闭星际交响与水晶八音盒">
+    <span class="audio-dot"></span>
+    <span id="intro-audio-label">开启星际配乐</span>
+  </button>
+
+  <!-- 右侧星河贺卡诗意寄语（仅在 15.0s 全景神树定格后轻柔淡入，绝不遮挡树冠） -->
+  <section id="wish-card" class="wish-card" aria-label="星空圣诞寄语">
+    <p class="wish-eyebrow">COSMIC CRYSTAL · STARLIGHT EDITION</p>
+    <h1 class="wish-title" id="wish-title">Merry Christmas</h1>
+    <div class="wish-lines" id="wish-lines"></div>
+    <p class="wish-en" id="wish-en"></p>
+    <p class="wish-hint" id="wish-hint">✦ 轻触夜空放飞许愿星 · 拖拽 360° 环游 · 滚轮拉近星云天球</p>
+  </section>
+
+  <!-- 底部极简暗曜石玻璃中控胶囊（仅在 14.9s 全景定格后淡入） -->
+  <nav id="studio-dock" class="studio-dock" aria-label="星河交互控制栏">
+    <button id="btn-wish" class="dock-btn is-accent" type="button" title="放飞超新星许愿彗星">
+      <span>✦ 许愿</span>
+      <span id="wish-badge" class="wish-badge" hidden>0</span>
+    </button>
+
+    <div class="dock-divider"></div>
+
+    <div class="dock-pop-wrap">
+      <button id="btn-palette" class="dock-btn" type="button" title="切换四大高定宇宙光谱">
+        <span id="palette-dot" class="palette-dot"></span>
+        <span>光谱</span>
+      </button>
+      <div id="pop-palette" class="glass-popover" aria-hidden="true">
+        <div class="pop-header">高定宇宙光谱</div>
+        <div id="palette-list" class="palette-list"></div>
+      </div>
+    </div>
+
+    <div class="dock-pop-wrap">
+      <button id="btn-chapters" class="dock-btn" type="button" title="定格任一电影瞬间并 360° 自由环游">
+        <span>✦ 瞬间</span>
+      </button>
+      <div id="pop-chapters" class="glass-popover" aria-hidden="true">
+        <div class="pop-header">
+          <span>定格 3D 环游瞬间</span>
+          <button id="btn-resume-live" class="mini-pill" type="button" hidden>恢复流转</button>
+        </div>
+        <div id="chapter-list" class="chapter-list"></div>
+      </div>
+    </div>
+
+    <button id="btn-customize" class="dock-btn" type="button" title="定制你的专属星空圣诞贺卡链接">
+      <span>定制贺卡</span>
+    </button>
+
+    <div class="dock-divider"></div>
+
+    <button id="btn-audio" class="dock-icon-btn" type="button" title="开启 / 关闭星际配乐" aria-label="配乐">
+      <svg class="ico ico-muted" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><polygon points="11 5 6 9 2 9 2 15 6 15 11 19 11 5"/><line x1="22" y1="9" x2="16" y2="15"/><line x1="16" y1="9" x2="22" y2="15"/></svg>
+      <svg class="ico ico-sound" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" hidden><polygon points="11 5 6 9 2 9 2 15 6 15 11 19 11 5"/><path d="M15.54 8.46a5 5 0 0 1 0 7.07"/><path d="M19.07 4.93a10 10 0 0 1 0 14.14"/></svg>
+    </button>
+    <button id="btn-snapshot" class="dock-icon-btn" type="button" title="保存高清星空留影 PNG" aria-label="留影">
+      <svg class="ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M23 19a2 2 0 0 1-2 2H3a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h4l2-3h6l2 3h4a2 2 0 0 1 2 2z"/><circle cx="12" cy="13" r="4"/></svg>
+    </button>
+    <button id="btn-record" class="dock-icon-btn" type="button" title="录制 15 秒高清大片 WebM" aria-label="录制">
+      <svg class="ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><rect x="2" y="6" width="14" height="12" rx="2"/><polygon points="22 8 16 12 22 16 22 8"/></svg>
+    </button>
+    <button id="btn-clean" class="dock-icon-btn" type="button" title="纯享无 UI 宇宙壁纸模式 [H]" aria-label="纯享">
+      <svg class="ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M8 3H5a2 2 0 0 0-2 2v3m18 0V5a2 2 0 0 0-2-2h-3m0 18h3a2 2 0 0 0 2-2v-3M3 16v3a2 2 0 0 0 2 2h3"/></svg>
+    </button>
+    <button id="btn-replay" class="dock-icon-btn" type="button" title="从 00:00 奇点大爆炸完整重播" aria-label="重播">
+      <svg class="ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><polyline points="1 4 1 10 7 10"/><path d="M3.51 15a9 9 0 1 0 2.13-9.36L1 10"/></svg>
+    </button>
+  </nav>
+
+  <!-- 纯享模式退出微浮标 -->
+  <button id="exit-clean-btn" class="exit-clean-btn" type="button" title="退出纯享模式 [H]">退出纯享 · H</button>
+
+  <!-- 录制中微提示 -->
+  <div id="rec-indicator" class="rec-indicator" hidden>
+    <span class="rec-dot"></span>
+    <span id="rec-text">正在录制 15s 电影级视频…</span>
+  </div>
+
+  <!-- 顶部轻提示 Toast -->
+  <div id="studio-toast" class="studio-toast" role="status" aria-live="polite"></div>
+
+  <!-- 暗曜石毛玻璃专属星空贺卡定制弹窗 -->
+  <div id="wish-modal" class="wish-modal" aria-hidden="true">
+    <div class="wish-modal-card" role="dialog" aria-labelledby="modal-heading">
+      <div class="wish-modal-header">
+        <div>
+          <h2 id="modal-heading" class="wish-modal-title">✦ 定制专属星河水晶树贺卡</h2>
+          <p class="wish-modal-sub">生成独一无二的专属链接，打开即上演 15 秒宇宙大爆炸成树奇观</p>
+        </div>
+        <button id="modal-close" class="wish-modal-close" type="button" aria-label="关闭">×</button>
+      </div>
+
+      <label class="wish-field">
+        <span>主标题（英文艺术花体）</span>
+        <input id="input-title" type="text" maxlength="40" placeholder="Merry Christmas" />
+      </label>
+
+      <label class="wish-field">
+        <span>祝福诗句（每行一句，建议 2~4 行）</span>
+        <textarea id="input-lines" rows="3" maxlength="160" placeholder="跨越亿万光年的星尘，&#10;为你凝成一棵永恒闪烁的水晶树。&#10;愿你眼底常有星河，岁岁皆如所愿。"></textarea>
+      </label>
+
+      <label class="wish-field">
+        <span>底部英文寄语</span>
+        <input id="input-en" type="text" maxlength="80" placeholder="Born from starlight, glowing forever for you." />
+      </label>
+
+      <div class="wish-field">
+        <span>默认宇宙光谱</span>
+        <div id="modal-themes" class="modal-themes"></div>
+      </div>
+
+      <div class="wish-modal-actions">
+        <button id="btn-modal-apply" class="modal-btn is-ghost" type="button">立即应用预览</button>
+        <button id="btn-modal-copy" class="modal-btn is-primary" type="button">复制专属分享链接</button>
+      </div>
+      <p id="modal-status" class="modal-status"></p>
+    </div>
+  </div>
+
   <script type="module" src="./src/main.js"></script>
 </body>
 </html>

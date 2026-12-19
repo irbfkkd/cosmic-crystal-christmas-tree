@@ -63,13 +63,19 @@ export function createLightRibbons({ starTex, glintTex, streakTex, sunburstTex }
         uOpacity: { value: 0 },
         uOpacityScale: { value: opacityScale },
         uTintWarm: { value: tintWarm },
+        uWarmCol: { value: new THREE.Color('#fad97a') },
+        uCoolCol: { value: new THREE.Color('#c2d1ff') },
+        uWishWaveY: { value: 9.0 },
+        uWishStrength: { value: 0.0 },
       },
       vertexShader: /* glsl */ `
         varying vec2 vUv;
         varying float vFrontFace;
+        varying float vWorldY;
         void main() {
           vUv = uv;
           vec4 wp = modelMatrix * vec4(position, 1.0);
+          vWorldY = wp.y;
           vec3 radialW = normalize(vec3(wp.x, 0.0, wp.z) + vec3(0.0001));
           vec3 viewXZ = normalize(vec3(cameraPosition.x - wp.x, 0.0, cameraPosition.z - wp.z) + vec3(0.0001));
           // 前侧丝滑显现，绕至树背与侧边切线折返处柔和隐入树冠，彻底杜绝机械弹簧圈折角截断感！
@@ -82,8 +88,13 @@ export function createLightRibbons({ starTex, glintTex, streakTex, sunburstTex }
         uniform float uOpacity;
         uniform float uOpacityScale;
         uniform float uTintWarm;
+        uniform vec3 uWarmCol;
+        uniform vec3 uCoolCol;
+        uniform float uWishWaveY;
+        uniform float uWishStrength;
         varying vec2 vUv;
         varying float vFrontFace;
+        varying float vWorldY;
 
         void main() {
           if (uOpacity <= 0.004) discard;
@@ -92,17 +103,18 @@ export function createLightRibbons({ starTex, glintTex, streakTex, sunburstTex }
           float core = exp(-ad * ad * 18.0);
           float halo = exp(-ad * ad * 3.4);
           float silk = 0.72 + 0.28 * sin(vUv.x * 26.0 - uTime * 3.4);
+          float wishBand = exp(-pow((vWorldY - uWishWaveY) * 1.1, 2.0)) * uWishStrength;
 
-          vec3 warmCol = mix(vec3(0.98, 0.85, 0.48), vec3(1.0, 0.99, 0.95), core * 0.86);
-          vec3 coolCol = mix(vec3(0.76, 0.82, 1.0), vec3(1.0), core * 0.85);
+          vec3 warmCol = mix(uWarmCol, vec3(1.0, 0.99, 0.95), clamp(core * 0.86 + wishBand * 0.4, 0.0, 1.0));
+          vec3 coolCol = mix(uCoolCol, vec3(1.0), clamp(core * 0.85 + wishBand * 0.4, 0.0, 1.0));
           vec3 col = mix(coolCol, warmCol, uTintWarm);
 
           // 首尾 15% 丝滑羽化淡入淡出，树背柔和压暗至 18%，像编织在水晶树叶里的星河光纱！
           float endFade = smoothstep(0.0, 0.15, vUv.x) * (1.0 - smoothstep(0.86, 1.0, vUv.x) * 0.55);
           float depthMask = mix(0.16, 1.0, vFrontFace);
-          float alpha = (halo * 0.28 + core * 0.54) * silk * endFade * depthMask * uOpacity * uOpacityScale;
+          float alpha = (halo * 0.28 + core * 0.54 + wishBand * 0.42) * silk * endFade * depthMask * uOpacity * uOpacityScale;
           if (alpha < 0.004) discard;
-          gl_FragColor = vec4(col * 1.15, clamp(alpha, 0.0, 0.95));
+          gl_FragColor = vec4(col * (1.15 + wishBand * 0.55), clamp(alpha, 0.0, 0.98));
         }
       `,
       transparent: true,
@@ -143,6 +155,7 @@ export function createLightRibbons({ starTex, glintTex, streakTex, sunburstTex }
     uniforms: {
       uTime: { value: 0 },
       uOpacity: { value: 0 },
+      uSparkCol: { value: new THREE.Color('#fad97a') },
       uPixelRatio: { value: Math.min(window.devicePixelRatio, 1.5) },
       uMap: { value: starTex },
     },
@@ -166,12 +179,13 @@ export function createLightRibbons({ starTex, glintTex, streakTex, sunburstTex }
     fragmentShader: /* glsl */ `
       uniform sampler2D uMap;
       uniform float uOpacity;
+      uniform vec3 uSparkCol;
       varying float vTw;
       void main() {
         if (uOpacity <= 0.004) discard;
         vec4 tex = texture2D(uMap, gl_PointCoord);
         if (tex.a < 0.015) discard;
-        vec3 col = mix(vec3(0.99, 0.86, 0.54), vec3(1.0), tex.r * 0.65);
+        vec3 col = mix(uSparkCol, vec3(1.0), tex.r * 0.65);
         gl_FragColor = vec4(col * 1.12, tex.a * vTw * uOpacity * 0.62);
       }
     `,
@@ -286,7 +300,15 @@ export function createLightRibbons({ starTex, glintTex, streakTex, sunburstTex }
   peakSlash.renderOrder = 6;
   group.add(peakSlash);
 
-  function update(t, morph) {
+  function applyPalette(palette) {
+    mainWovenMat.uniforms.uWarmCol.value.copy(palette.ribbonWarm);
+    mainWovenMat.uniforms.uCoolCol.value.copy(palette.ribbonCool);
+    subWovenMat.uniforms.uWarmCol.value.copy(palette.ribbonWarm);
+    subWovenMat.uniforms.uCoolCol.value.copy(palette.ribbonCool);
+    sparkMat.uniforms.uSparkCol.value.copy(palette.ribbonWarm);
+  }
+
+  function update(t, morph, wishWaveY = 9.0, wishStrength = 0.0) {
     // 00:08.1 之前完全隐藏，零杂线干扰奇点/大爆炸/漩涡
     group.visible = t > 8.10 && morph > 0.15;
     if (!group.visible) return;
@@ -305,10 +327,14 @@ export function createLightRibbons({ starTex, glintTex, streakTex, sunburstTex }
     if (wovenVis > 0.005) {
       mainWovenMat.uniforms.uTime.value = t;
       mainWovenMat.uniforms.uOpacity.value = wovenVis * 0.86;
+      mainWovenMat.uniforms.uWishWaveY.value = wishWaveY;
+      mainWovenMat.uniforms.uWishStrength.value = wishStrength;
       subWovenMat.uniforms.uTime.value = t;
       subWovenMat.uniforms.uOpacity.value = wovenVis * 0.78;
+      subWovenMat.uniforms.uWishWaveY.value = wishWaveY;
+      subWovenMat.uniforms.uWishStrength.value = wishStrength;
       sparkMat.uniforms.uTime.value = t;
-      sparkMat.uniforms.uOpacity.value = wovenVis;
+      sparkMat.uniforms.uOpacity.value = wovenVis * (1.0 + wishStrength * 0.35);
     }
 
     // 00:08.15 ~ 00:10.65 世界坐标正对镜头的斜掠白金-蓝紫极光光刃（精准对应 step_77_shot_9~11 & step_83_shot_1！）
@@ -346,5 +372,5 @@ export function createLightRibbons({ starTex, glintTex, streakTex, sunburstTex }
     sparkMat.uniforms.uPixelRatio.value = Math.min(window.devicePixelRatio, 1.5);
   }
 
-  return { group, update, onResize };
+  return { group, applyPalette, update, onResize };
 }
