@@ -69,12 +69,15 @@ export function createStudioUi({
   let modalThemeKey = CONFIG.themeKey;
   let activeChapterId = 'finale';
   let isClean = CONFIG.clean;
-  let isDockHidden = false;
+  let isDockHidden = new URLSearchParams(window.location.search).get('dock') !== '1';
   let isCardHidden = false;
   let toastTimer = null;
 
   if (isClean) {
     document.body.classList.add('is-clean');
+  }
+  if (isDockHidden) {
+    document.body.classList.add('is-dock-hidden');
   }
 
   function showToast(msg, ms = 2400) {
