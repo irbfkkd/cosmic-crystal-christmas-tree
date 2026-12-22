@@ -67,7 +67,10 @@ composer.addPass(new OutputPass());
 const CinemaLensShader = {
   uniforms: {
     tDiffuse: { value: null },
+    uTime: { value: 0.0 },
     uAspect: { value: window.innerWidth / Math.max(window.innerHeight, 1) },
+    uAnamorphic: { value: 0.24 },
+    uAnamorphicTint: { value: new THREE.Color('#93c5fd') },
     uLensHalo: { value: 0.0 },
     uShockBandOffset: { value: 0.0 },
     uShockBandUpper: { value: 0.0 },
@@ -85,7 +88,10 @@ const CinemaLensShader = {
   `,
   fragmentShader: /* glsl */ `
     uniform sampler2D tDiffuse;
+    uniform float uTime;
     uniform float uAspect;
+    uniform float uAnamorphic;
+    uniform vec3 uAnamorphicTint;
     uniform float uLensHalo;
     uniform float uShockBandOffset;
     uniform float uShockBandUpper;
@@ -94,6 +100,16 @@ const CinemaLensShader = {
     uniform float uAberration;
     uniform float uBlackFade;
     varying vec2 vUv;
+
+    float filmHash(vec2 p) {
+      return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453);
+    }
+
+    vec3 extractHot(vec2 uv) {
+      vec3 c = texture2D(tDiffuse, clamp(uv, 0.001, 0.999)).rgb;
+      float luma = dot(c, vec3(0.2126, 0.7152, 0.0722));
+      return c * smoothstep(0.76, 1.18, luma);
+    }
 
     vec3 spectralColor(float t) {
       // 高定光学水晶色散光谱（皇家宝蓝 -> 冰晶青 -> 钻白 -> 薰衣草紫 -> 玫瑰香槟，彻底淘汰泥泞暗绿棕圈！）
@@ -117,6 +133,19 @@ const CinemaLensShader = {
       float cg = texture2D(tDiffuse, vUv).g;
       float cb = texture2D(tDiffuse, vUv - offset * 0.9).b;
       vec3 col = vec3(cr, cg, cb);
+
+      // 4.0 跨代升级：IMAX 物理级水平变形镜头银蓝/香槟光丝眩光（仅在高光星核与钻石火彩上折射，暗部纯黑丝绒！）
+      if (uAnamorphic > 0.004) {
+        vec3 streak = vec3(0.0);
+        streak += (extractHot(vUv + vec2(0.012, 0.0)) + extractHot(vUv - vec2(0.012, 0.0))) * 0.30;
+        streak += (extractHot(vUv + vec2(0.028, 0.0)) + extractHot(vUv - vec2(0.028, 0.0))) * 0.23;
+        streak += (extractHot(vUv + vec2(0.052, 0.0)) + extractHot(vUv - vec2(0.052, 0.0))) * 0.17;
+        streak += (extractHot(vUv + vec2(0.088, 0.0)) + extractHot(vUv - vec2(0.088, 0.0))) * 0.12;
+        streak += (extractHot(vUv + vec2(0.138, 0.0)) + extractHot(vUv - vec2(0.138, 0.0))) * 0.08;
+        streak += (extractHot(vUv + vec2(0.205, 0.0)) + extractHot(vUv - vec2(0.205, 0.0))) * 0.045;
+        vec3 anamCol = mix(streak, streak * uAnamorphicTint * 1.25, 0.62);
+        col += anamCol * uAnamorphic;
+      }
 
       if (uLensHalo > 0.002) {
         vec2 metric = vec2(centered.x * uAspect, centered.y);
@@ -167,6 +196,9 @@ const CinemaLensShader = {
         }
       }
 
+      // 电影胶片微粒防色带抖动 + 柔美暗角收边
+      float grain = (filmHash(vUv * 920.0 + fract(uTime) * 37.0) - 0.5) * 0.010;
+      col = max(col + grain, 0.0);
       col *= clamp(1.0 - r2 * 0.22, 0.0, 1.0);
       col *= (1.0 - clamp(uBlackFade, 0.0, 1.0));
       gl_FragColor = vec4(col, 1.0);
@@ -232,6 +264,7 @@ function applyAllPalettes() {
   ribbons.applyPalette(currentPalette);
   orb.applyPalette(currentPalette);
   wishComet.setTintColor(currentPalette.wishTint);
+  lensPass.uniforms.uAnamorphicTint.value.copy(currentPalette.canopyEdge);
 }
 
 applyAllPalettes();
@@ -343,6 +376,7 @@ const pointerTarget = { x: 0, y: 0 };
 const pointerSmooth = { x: 0, y: 0 };
 const forcePreviewUi = new URLSearchParams(window.location.search).get('ui') === '1';
 let frozenChapterT = null; // 若用户选择定格某个电影瞬间，保存该时间点并允许 360° 自由环游
+let isAutoCruise = false; // 4.0 电影无人自动缓巡模式（360° 无人机慢速环飞赏树！）
 
 let startMs = performance.now();
 let prevMs = startMs;
@@ -383,6 +417,25 @@ function triggerScenicWish() {
   wishComet.launchScenic(handleWishImpact);
   symphony.playWishLaunch();
   ui.showToast('✦ 许愿星已划破星河飞向星云天球', 2000);
+}
+
+function triggerMeteorShower() {
+  if (liveTime < 14.2 && frozenChapterT === null && CONFIG.fixedTime === null) return;
+  wishComet.launchMeteorShower(handleWishImpact);
+  symphony.playMeteorShower();
+  ui.showToast('✦ 漫天星河流星雨盛典已绽放！', 2600);
+}
+
+function setAutoCruise(next) {
+  isAutoCruise = Boolean(next);
+  if (isAutoCruise) {
+    orbit.userInteracted = true;
+    ui.showToast('✦ 已开启 360° 电影自动缓巡 · 拖拽屏幕可随时接管视角', 2600);
+  } else {
+    resetOrbit();
+    ui.showToast('✦ 已退出自动缓巡并回到黄金构图', 1800);
+  }
+  ui.setCruiseActive?.(isAutoCruise);
 }
 
 canvas.addEventListener('pointerdown', (e) => {
@@ -450,6 +503,10 @@ window.addEventListener('pointermove', (e) => {
   if (dragMoved > 5) {
     holdStartMs = 0;
     wishComet.setChargeState(false);
+    if (isAutoCruise) {
+      isAutoCruise = false;
+      ui.setCruiseActive?.(false);
+    }
     orbit.userInteracted = true;
     orbit.targetTheta -= dx * 0.0068;
     orbit.targetPhi = clamp(orbit.targetPhi + dy * 0.0046, -0.34, 0.92);
@@ -497,6 +554,10 @@ canvas.addEventListener(
 
 canvas.addEventListener('dblclick', () => {
   if (!isInteractiveNow()) return;
+  if (isAutoCruise) {
+    isAutoCruise = false;
+    ui.setCruiseActive?.(false);
+  }
   resetOrbit();
   ui.showToast('✦ 视角已丝滑回正', 1500);
 });
@@ -568,9 +629,15 @@ function startRecording() {
 
 const ui = createStudioUi({
   onWish: triggerScenicWish,
+  onShower: triggerMeteorShower,
+  onToggleCruise: () => setAutoCruise(!isAutoCruise),
   onSelectTheme: setTheme,
   onJumpChapter: (ch) => {
     CONFIG.fixedTime = null;
+    if (isAutoCruise) {
+      isAutoCruise = false;
+      ui.setCruiseActive?.(false);
+    }
     resetOrbit();
     if (ch.freeze) {
       frozenChapterT = ch.t;
@@ -582,6 +649,10 @@ const ui = createStudioUi({
   },
   onResumeLive: () => {
     frozenChapterT = null;
+    if (isAutoCruise) {
+      isAutoCruise = false;
+      ui.setCruiseActive?.(false);
+    }
     resetOrbit();
     startMs = performance.now() - 14.5 * 1000;
     liveTime = 14.5;
@@ -592,6 +663,10 @@ const ui = createStudioUi({
   onReplay: () => {
     frozenChapterT = null;
     CONFIG.fixedTime = null;
+    if (isAutoCruise) {
+      isAutoCruise = false;
+      ui.setCruiseActive?.(false);
+    }
     resetOrbit();
     cardShiftSmooth = 0;
     portraitLiftSmooth = 0;
@@ -621,8 +696,13 @@ function sampleCamera(sceneT, clockT, dt) {
   lookCurve.getPoint(u, tmpLookAt);
   tmpCamPos.z *= portraitZScale;
 
-  // 平滑阻尼更新 360° 自由轨道与鼠标微视差
+  // 平滑阻尼更新 360° 自由轨道与 4.0 电影自动缓巡无人航拍曲线
   const safeDt = Math.max(dt, 0.016);
+  if (isAutoCruise && frozenChapterT === null && sceneT >= 14.35) {
+    orbit.targetTheta += safeDt * 0.22;
+    orbit.targetPhi = 0.06 + Math.sin(clockT * 0.22) * 0.16;
+    orbit.targetZoom = 0.88 + 0.18 * Math.sin(clockT * 0.17);
+  }
   const damp = 1.0 - Math.exp(-safeDt * 7.5);
   orbit.theta += (orbit.targetTheta - orbit.theta) * damp;
   orbit.phi += (orbit.targetPhi - orbit.phi) * damp;
@@ -702,6 +782,14 @@ function sampleCamera(sceneT, clockT, dt) {
   tmpCamPos.y -= portraitLiftSmooth * 1.15;
   tmpLookAt.y -= portraitLiftSmooth * 1.45;
 
+  // 4.0 电影感大爆炸冲击波微幅镜头震颤（2.42s ~ 3.05s，克制澎湃的 IMAX 临场感！）
+  if (CONFIG.fixedTime === null && sceneT >= 2.40 && sceneT <= 3.12) {
+    const shakeEnv = smoothstep(2.40, 2.50, sceneT) * Math.exp(-(sceneT - 2.48) * 5.2);
+    const amp = shakeEnv * 0.085;
+    tmpCamPos.x += Math.sin(sceneT * 68.0) * amp;
+    tmpCamPos.y += Math.cos(sceneT * 54.0) * amp * 0.75;
+  }
+
   return {
     pos: tmpCamPos,
     look: tmpLookAt,
@@ -766,14 +854,17 @@ function renderFrame(sceneT, clockT, dt) {
 
   const bangFlash = smoothstep(2.20, 2.50, sceneT) * (1.0 - smoothstep(2.65, 3.15, sceneT));
   const sunFlash = smoothstep(11.75, 12.10, sceneT) * (1.0 - smoothstep(12.25, 12.85, sceneT));
-  bloomPass.strength = 0.48 + bangFlash * 0.24 + sunFlash * 0.22 + warpSpire * 0.08 + wishFx.orbImpact * 0.20;
+  const audioEnergy = CONFIG.fixedTime !== null ? 0.0 : symphony.getEnergy(dt);
+  bloomPass.strength = 0.46 + bangFlash * 0.24 + sunFlash * 0.20 + warpSpire * 0.07 + wishFx.orbImpact * 0.18 + audioEnergy * 0.10;
 
+  lensPass.uniforms.uTime.value = clockT;
+  lensPass.uniforms.uAnamorphic.value = 0.16 + bangFlash * 0.26 + sunFlash * 0.28 + wishFx.orbImpact * 0.22 + audioEnergy * 0.10;
   lensPass.uniforms.uLensHalo.value = haloBang;
   lensPass.uniforms.uShockBandOffset.value = shockBandOffset;
   lensPass.uniforms.uShockBandUpper.value = shockBandUpper;
   lensPass.uniforms.uShockBandLower.value = shockBandLower;
   lensPass.uniforms.uCornerPrism.value = cornerPrism;
-  lensPass.uniforms.uAberration.value = 0.0012 + warpAmount * 0.0020 + bangFlash * 0.0032 + wishFx.orbImpact * 0.0022;
+  lensPass.uniforms.uAberration.value = 0.0012 + warpAmount * 0.0020 + bangFlash * 0.0036 + wishFx.orbImpact * 0.0024;
   lensPass.uniforms.uBlackFade.value =
     CONFIG.fixedTime === null && CONFIG.loop ? easeInOutCubic(rangeProgress(sceneT, 14.72, 15.00)) : 0.0;
 
@@ -781,11 +872,11 @@ function renderFrame(sceneT, clockT, dt) {
   const animT = frozenChapterT !== null ? sceneT : clockT;
   const finaleVis = smoothstep(12.6, 14.35, sceneT);
   bigBang.update(sceneT);
-  backdrop.update(animT, warpAmount, cosmosVis, wishFx.orbImpact, finaleVis, introSplendor);
-  vortex.update(sceneT, morph, cam.roll, wishFx.floorRippleR, wishFx.floorRippleStrength);
-  tree.update(sceneT, morph, wishFx.treeWaveY, wishFx.treeWaveStrength);
+  backdrop.update(animT, warpAmount, cosmosVis, wishFx.orbImpact + audioEnergy * 0.35, finaleVis, introSplendor);
+  vortex.update(sceneT, morph, cam.roll, wishFx.floorRippleR, wishFx.floorRippleStrength, audioEnergy);
+  tree.update(sceneT, morph, wishFx.treeWaveY, wishFx.treeWaveStrength, audioEnergy);
   ribbons.update(sceneT, morph, wishFx.treeWaveY, wishFx.treeWaveStrength);
-  orb.update(sceneT, morph, wishFx.orbImpact);
+  orb.update(sceneT, morph, wishFx.orbImpact, audioEnergy);
 
   composer.render();
 
@@ -832,9 +923,12 @@ function animate(now) {
   renderFrame(sceneT, clockT, dt);
 }
 
-// 供调试与自动化验证快速激发许愿特效
+// 供调试与自动化验证快速激发许愿与漫天流星雨特效
 window.__COSMOS_SIMULATE_WISH__ = () => {
   wishComet.launchScenic(handleWishImpact);
+};
+window.__COSMOS_SHOWER__ = () => {
+  wishComet.launchMeteorShower(handleWishImpact);
 };
 
 window.addEventListener('resize', () => {

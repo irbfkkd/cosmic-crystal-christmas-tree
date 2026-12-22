@@ -66,8 +66,8 @@ export function createGalacticVortex({ starTex, glintTex, streakTex, nebulaTex }
   horizonGlow.position.set(0, 0.04, 0);
   group.add(horizonGlow);
 
-  // 树底中央精密星轨星盘地坛 + 晶莹镜面星光倒影池（2.0 升级：告别平涂白块，呈现微光星仪刻度环 + 镜面星辉！）
-  const basePoolGeo = new THREE.PlaneGeometry(13.6, 13.6);
+  // 树底中央精密星轨星盘地坛 + 4.0 星镜湖液态水晶倒影波纹池（配合倒影神树呈现极致无垠镜湖美学！）
+  const basePoolGeo = new THREE.PlaneGeometry(16.8, 16.8);
   basePoolGeo.rotateX(-Math.PI / 2);
   const basePoolMat = new THREE.ShaderMaterial({
     uniforms: {
@@ -77,6 +77,7 @@ export function createGalacticVortex({ starTex, glintTex, streakTex, nebulaTex }
       uGoldTint: { value: new THREE.Color('#ffea9e') },
       uRippleR: { value: 0 },
       uRippleStrength: { value: 0 },
+      uAudioEnergy: { value: 0 },
     },
     vertexShader: /* glsl */ `
       varying vec2 vUv;
@@ -92,50 +93,55 @@ export function createGalacticVortex({ starTex, glintTex, streakTex, nebulaTex }
       uniform vec3 uGoldTint;
       uniform float uRippleR;
       uniform float uRippleStrength;
+      uniform float uAudioEnergy;
       varying vec2 vUv;
       void main() {
         if (uOpacity <= 0.002) discard;
         vec2 p = (vUv - 0.5) * 2.0;
         float r = length(p);
         if (r >= 1.0) discard;
-        float worldR = r * 6.8;
+        float worldR = r * 8.4;
         float ang = atan(p.y, p.x);
 
-        // 3.0 升级：克制精致的树底晶钻星光核 + 流动星镜焦散波光（彻底去过曝死白，清晰透出脚下神圣星盘！）
-        float core = exp(-r * r * 110.0) * 0.56;
-        float gold = exp(-r * r * 24.0) * 0.24;
-        float caustic = pow(0.5 + 0.5 * sin(ang * 14.0 - uTime * 0.95 + worldR * 5.2), 3.0) *
-                        pow(0.5 + 0.5 * cos(ang * 9.0 + uTime * 0.65 - worldR * 3.4), 2.0);
-        float mirrorSheen = exp(-r * r * 4.8) * (0.06 + 0.14 * caustic);
+        // 4.0 星镜湖：轻盈水波镜面反射涟漪 + 精致钻核 + 声波共振微光（克制通透，绝不遮挡倒影神树！）
+        float core = exp(-r * r * 145.0) * (0.48 + uAudioEnergy * 0.18);
+        float gold = exp(-r * r * 30.0) * (0.20 + uAudioEnergy * 0.08);
+        float waterWave = 0.5 + 0.5 * sin(worldR * 6.5 - uTime * 1.35 + sin(ang * 5.0) * 0.65);
+        float caustic = pow(0.5 + 0.5 * sin(ang * 16.0 - uTime * 0.90 + worldR * 4.6), 3.0) *
+                        pow(0.5 + 0.5 * cos(ang * 10.0 + uTime * 0.62 - worldR * 3.1), 2.0);
+        // 细密如丝的水镜星光微纹（与倒影树完美融为一体！）
+        float lakeGlint = exp(-r * r * 3.8) * (0.045 + 0.13 * caustic + 0.04 * pow(waterWave, 3.0)) * (1.0 + uAudioEnergy * 0.35);
 
-        // 终章缓缓浮现的双层精密天文星盘环与 12 宫星辰刻度（流金微光，许愿波掠过时骤然点亮！）
+        // 终章双层精密天文星盘环与 12 宫星辰刻度（流金微光，许愿波与音乐节拍同步点亮！）
         float rot1 = ang - uTime * 0.065;
         float rot2 = ang + uTime * 0.048;
         float ringA = exp(-pow((worldR - 2.65) * 34.0, 2.0)) * (0.58 + 0.42 * sin(rot1 * 6.0));
         float ringB = exp(-pow((worldR - 4.55) * 30.0, 2.0)) * (0.55 + 0.45 * cos(rot2 * 4.0));
         float ringC = exp(-pow((worldR - 5.55) * 38.0, 2.0)) * 0.62;
+        float ringD = exp(-pow((worldR - 6.85) * 42.0, 2.0)) * 0.34 * (0.55 + 0.45 * sin(rot1 * 12.0));
 
-        // 精致星盘径向刻度线（夹在两圈星环之间）
+        // 精致星盘径向刻度线
         float tickZone = smoothstep(4.42, 4.52, worldR) * (1.0 - smoothstep(4.78, 4.88, worldR));
         float fineTicks = pow(0.5 + 0.5 * cos(rot2 * 48.0), 16.0) * tickZone * 0.72;
         float majorTicks = pow(0.5 + 0.5 * cos(rot1 * 12.0), 28.0) * smoothstep(2.50, 2.62, worldR) * (1.0 - smoothstep(3.05, 3.18, worldR)) * 0.95;
 
         // 12 颗星仪节点微光星
         float pipAngle = fract((rot1 / 6.2831853) * 12.0 + 0.5) - 0.5;
-        float pip = exp(-(pipAngle * pipAngle * 220.0 + pow((worldR - 4.55) * 8.5, 2.0))) * 0.95;
+        float pip = exp(-(pipAngle * pipAngle * 220.0 + pow((worldR - 4.55) * 8.5, 2.0))) * 0.98;
 
-        float astrolabe = (ringA + ringB + ringC + fineTicks + majorTicks + pip) * uFinaleVis * (0.36 + uRippleStrength * 0.60);
+        float astrolabe = (ringA + ringB + ringC + ringD + fineTicks + majorTicks + pip) * uFinaleVis * (0.36 + uRippleStrength * 0.62 + uAudioEnergy * 0.18);
 
-        // 许愿落入天球后从树底扩散的双层宇宙引力波涟漪光环！
+        // 许愿落入天球后从树底星镜湖扩散的三重宇宙引力波涟漪光环！
         float rip1 = exp(-pow((worldR - uRippleR) * 2.1, 2.0));
-        float rip2 = exp(-pow((worldR - max(uRippleR - 1.35, 0.0)) * 2.6, 2.0)) * 0.55;
-        float ripple = (rip1 + rip2) * uRippleStrength * (1.0 - smoothstep(0.76, 1.0, r));
+        float rip2 = exp(-pow((worldR - max(uRippleR - 1.35, 0.0)) * 2.6, 2.0)) * 0.58;
+        float rip3 = exp(-pow((worldR - max(uRippleR - 2.65, 0.0)) * 3.1, 2.0)) * 0.32;
+        float ripple = (rip1 + rip2 + rip3) * uRippleStrength * (1.0 - smoothstep(0.76, 1.0, r));
 
-        vec3 iceCol = vec3(0.46, 0.60, 0.96);
+        vec3 iceCol = vec3(0.46, 0.62, 0.98);
         vec3 col = mix(iceCol, uGoldTint, clamp(gold * 2.2 + astrolabe * 1.4 + ripple * 0.9, 0.0, 1.0));
         col = mix(col, vec3(1.0, 0.99, 0.96), clamp(core + pip * 0.45 + ripple * 0.55, 0.0, 1.0));
         float outerWin = 1.0 - smoothstep(0.76, 0.99, r);
-        float alpha = (core + gold + mirrorSheen + astrolabe + ripple * 0.62) * outerWin * uOpacity;
+        float alpha = (core + gold + lakeGlint + astrolabe + ripple * 0.65) * outerWin * uOpacity;
         if (alpha < 0.003) discard;
         gl_FragColor = vec4(col, clamp(alpha, 0.0, 0.95));
       }
@@ -383,7 +389,51 @@ export function createGalacticVortex({ starTex, glintTex, streakTex, nebulaTex }
   polarArc.material.uniforms.uColorA.value.set('#a5b4fc');
   polarArc.material.uniforms.uColorB.value.set('#e0e7ff');
 
-  group.add(innerRing, outerRing, horizonUpperRing, highSkyArc, polarArc);
+  // 4.0 升级：00:05.8 ~ 00:07.6 嵌套在双同心环之间的神圣星座铭文星图环（极致天文仪表精致度！）
+  const vortexDialGeo = new THREE.RingGeometry(2.12, 3.08, 128, 1);
+  vortexDialGeo.rotateX(-Math.PI / 2);
+  const vortexDialMat = new THREE.ShaderMaterial({
+    uniforms: {
+      uTime: { value: 0 },
+      uOpacity: { value: 0 },
+    },
+    vertexShader: /* glsl */ `
+      varying vec3 vPos;
+      void main() {
+        vPos = position;
+        gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0);
+      }
+    `,
+    fragmentShader: /* glsl */ `
+      uniform float uTime;
+      uniform float uOpacity;
+      varying vec3 vPos;
+      void main() {
+        if (uOpacity <= 0.004) discard;
+        float r = length(vPos.xz);
+        float a = atan(vPos.z, vPos.x);
+        float rotA = a + uTime * 0.18;
+        float rotB = a - uTime * 0.12;
+        float midRing = exp(-pow((r - 2.60) * 48.0, 2.0)) * (0.45 + 0.55 * sin(rotA * 8.0));
+        float ticks36 = pow(0.5 + 0.5 * cos(rotB * 36.0), 110.0) * smoothstep(2.20, 2.28, r) * (1.0 - smoothstep(2.44, 2.52, r)) * 0.78;
+        float ticks12 = pow(0.5 + 0.5 * cos(rotA * 12.0), 180.0) * smoothstep(2.64, 2.72, r) * (1.0 - smoothstep(2.96, 3.04, r)) * 0.95;
+        float pipAng = fract((rotA / 6.2831853) * 12.0 + 0.5) - 0.5;
+        float pip = exp(-(pipAng * pipAng * 320.0 + pow((r - 2.60) * 12.0, 2.0))) * 0.98;
+        vec3 col = mix(vec3(0.76, 0.84, 1.0), vec3(1.0, 0.88, 0.58), 0.5 + 0.5 * sin(a + 1.0));
+        float alpha = (midRing * 0.40 + ticks36 + ticks12 + pip) * uOpacity * 0.44;
+        if (alpha < 0.003) discard;
+        gl_FragColor = vec4(col * 1.32, clamp(alpha, 0.0, 0.88));
+      }
+    `,
+    transparent: true,
+    blending: THREE.AdditiveBlending,
+    depthWrite: false,
+    side: THREE.DoubleSide,
+  });
+  const vortexDial = new THREE.Mesh(vortexDialGeo, vortexDialMat);
+  vortexDial.position.y = 0.02;
+
+  group.add(innerRing, outerRing, vortexDial, horizonUpperRing, highSkyArc, polarArc);
 
   // 00:02 镶嵌在外环 + 内环 + 纵向极轨上的 4,600 颗璀璨金钻星珠（1:1 复刻 step_29_shot_3 满环繁星质感！）
   const ringBeadCount = Math.round(4600 * scale);
@@ -991,7 +1041,7 @@ export function createGalacticVortex({ starTex, glintTex, streakTex, nebulaTex }
     }
   }
 
-  function update(t, morph, cameraRoll = 0, rippleR = 0, rippleStrength = 0) {
+  function update(t, morph, cameraRoll = 0, rippleR = 0, rippleStrength = 0, audioEnergy = 0) {
     // 00:00.0 ~ 00:02.60 为纯黑奇点与电弧大爆炸期，星系盘严格隐身，于 00:02.68 大爆炸瞬间绽放！
     const galReveal = smoothstep(2.65, 3.15, t);
     group.visible = galReveal > 0.003;
@@ -1025,6 +1075,7 @@ export function createGalacticVortex({ starTex, glintTex, streakTex, nebulaTex }
     basePoolMat.uniforms.uFinaleVis.value = finaleVis;
     basePoolMat.uniforms.uRippleR.value = rippleR;
     basePoolMat.uniforms.uRippleStrength.value = rippleStrength;
+    basePoolMat.uniforms.uAudioEnergy.value = audioEnergy;
 
     const beamVis = (horizonWin + tiltWin * 0.78) * (1.0 - overheadWindow * 0.98) * galReveal;
     equatorialBeam.visible = beamVis > 0.005;
@@ -1068,6 +1119,7 @@ export function createGalacticVortex({ starTex, glintTex, streakTex, nebulaTex }
     // 3. 00:05.8 ~ 00:07.85 锐利双同心环 + 4,600 颗金钻星珠（俯瞰 6.46s 并无缝衔接 6.93s/7.56s 发光底座拉起！）
     innerRing.visible = overheadWindow > 0.005;
     outerRing.visible = overheadWindow > 0.005;
+    vortexDial.visible = overheadWindow > 0.005;
     // 隐藏穿屏硬直极轨面片，仅保留 ringBeads 中有机闪烁的纵向碎星珠轴，画面彻底纯净无割裂！
     polarArc.visible = false;
     ringBeads.visible = overheadWindow > 0.005;
@@ -1076,6 +1128,8 @@ export function createGalacticVortex({ starTex, glintTex, streakTex, nebulaTex }
       innerRing.material.uniforms.uOpacity.value = overheadWindow * 0.94;
       outerRing.material.uniforms.uTime.value = t;
       outerRing.material.uniforms.uOpacity.value = overheadWindow * 0.88;
+      vortexDialMat.uniforms.uTime.value = t;
+      vortexDialMat.uniforms.uOpacity.value = overheadWindow * 0.90;
       ringBeads.rotation.y = -t * 0.18;
       rbMat.uniforms.uTime.value = t;
       rbMat.uniforms.uOpacity.value = overheadWindow * 0.96;

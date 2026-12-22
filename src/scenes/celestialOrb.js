@@ -470,6 +470,159 @@ export function createCelestialOrb({ starTex, sunburstTex }) {
   const orbRingB = createOrbAstrolabeRing(0.73, 0.0038, Math.PI * 0.58, -0.44, '#bae6fd');
   group.add(orbRingA, orbRingB);
 
+  // ===== 6. 4.0 跨代升级：玻璃球内真 3D 1,600 颗立体旋转微型螺旋星系（360° 环游与拉近尽显真实 3D 球内宇宙！） =====
+  const gal3dCount = Math.round(1600 * Math.max(scale, 0.72));
+  const g3Pos = new Float32Array(gal3dCount * 3);
+  const g3Col = new Float32Array(gal3dCount * 3);
+  const g3Seed = new Float32Array(gal3dCount * 3);
+  const cGalCore = new THREE.Color('#fff5db');
+  const cGalGold = new THREE.Color('#fde68a');
+  const cGalCyan = new THREE.Color('#7dd3fc');
+  const cGalViolet = new THREE.Color('#c4b5fd');
+  for (let i = 0; i < gal3dCount; i++) {
+    const isCore = i < gal3dCount * 0.22;
+    let r, a, y;
+    if (isCore) {
+      r = Math.pow(rand(), 1.6) * 0.12;
+      a = rand() * Math.PI * 2;
+      y = (rand() - 0.5) * 0.075 * (1.0 - r / 0.14);
+    } else {
+      const arm = i % 2;
+      const p = Math.pow(rand(), 0.92);
+      r = 0.05 + p * 0.36;
+      a = arm * Math.PI + Math.log(r * 10.0 + 1.0) * 2.75 + (rand() + rand() - 1.0) * (0.28 + p * 0.32);
+      y = (rand() + rand() - 1.0) * (0.042 * (1.0 - p * 0.45));
+    }
+    g3Pos[i * 3] = Math.cos(a) * r;
+    g3Pos[i * 3 + 1] = y;
+    g3Pos[i * 3 + 2] = Math.sin(a) * r;
+    g3Seed[i * 3] = isCore ? 0.36 + rand() * 0.48 : 0.20 + Math.pow(rand(), 2.8) * 0.65;
+    g3Seed[i * 3 + 1] = rand() * Math.PI * 2;
+    g3Seed[i * 3 + 2] = rand();
+    const col = isCore
+      ? (rand() < 0.6 ? cGalCore : cGalGold)
+      : (g3Seed[i * 3 + 2] < 0.42 ? cGalCyan : g3Seed[i * 3 + 2] < 0.72 ? cGalViolet : cGalCore);
+    g3Col[i * 3] = col.r;
+    g3Col[i * 3 + 1] = col.g;
+    g3Col[i * 3 + 2] = col.b;
+  }
+  const g3Geo = new THREE.BufferGeometry();
+  g3Geo.setAttribute('position', new THREE.BufferAttribute(g3Pos, 3));
+  g3Geo.setAttribute('color', new THREE.BufferAttribute(g3Col, 3));
+  g3Geo.setAttribute('aSeed', new THREE.BufferAttribute(g3Seed, 3));
+  const g3Mat = new THREE.ShaderMaterial({
+    uniforms: {
+      uTime: { value: 0 },
+      uOpacity: { value: 0 },
+      uTint: { value: new THREE.Color('#7dd3fc') },
+      uPixelRatio: { value: Math.min(window.devicePixelRatio, 1.5) },
+      uMap: { value: starTex },
+    },
+    vertexShader: /* glsl */ `
+      attribute vec3 aSeed;
+      uniform float uTime;
+      uniform float uPixelRatio;
+      varying vec3 vColor;
+      varying float vTw;
+      void main() {
+        vColor = color;
+        float r = length(position.xz);
+        float spin = -uTime * (0.52 / (r + 0.22));
+        float cs = cos(spin), ss = sin(spin);
+        vec3 p = vec3(position.x * cs - position.z * ss, position.y, position.x * ss + position.z * cs);
+        vec4 mvPosition = modelViewMatrix * vec4(p, 1.0);
+        vTw = 0.55 + 0.45 * sin(uTime * 3.8 + aSeed.y);
+        gl_PointSize = clamp(aSeed.x * uPixelRatio * (16.0 / max(-mvPosition.z, 0.7)), 1.0, 5.5);
+        gl_Position = projectionMatrix * mvPosition;
+      }
+    `,
+    fragmentShader: /* glsl */ `
+      uniform sampler2D uMap;
+      uniform float uOpacity;
+      uniform vec3 uTint;
+      varying vec3 vColor;
+      varying float vTw;
+      void main() {
+        if (uOpacity <= 0.004) discard;
+        vec4 tex = texture2D(uMap, gl_PointCoord);
+        if (tex.a < 0.015) discard;
+        vec3 col = mix(vColor, uTint, 0.24);
+        gl_FragColor = vec4(col * 1.25, tex.a * vTw * uOpacity * 0.90);
+      }
+    `,
+    vertexColors: true,
+    transparent: true,
+    blending: THREE.AdditiveBlending,
+    depthWrite: false,
+  });
+  const innerGalaxy3D = new THREE.Points(g3Geo, g3Mat);
+  innerGalaxy3D.rotation.set(0.66, 0.24, -0.36);
+  innerGalaxy3D.renderOrder = 3;
+  group.add(innerGalaxy3D);
+
+  // ===== 7. 4.0 跨代升级：双轨公转 3D 切面钻石守护卫星（沿星仪环永恒绕天球起舞！） =====
+  const satGeo = new THREE.OctahedronGeometry(0.028, 0);
+  const satMatA = new THREE.MeshBasicMaterial({ color: '#fffbeb', transparent: true, opacity: 0, blending: THREE.AdditiveBlending, depthWrite: false });
+  const satMatB = new THREE.MeshBasicMaterial({ color: '#e0f2fe', transparent: true, opacity: 0, blending: THREE.AdditiveBlending, depthWrite: false });
+  const satA = new THREE.Mesh(satGeo, satMatA);
+  const satB = new THREE.Mesh(satGeo, satMatB);
+  const satGlowMatA = new THREE.SpriteMaterial({ map: starTex, color: '#fde68a', transparent: true, opacity: 0, blending: THREE.AdditiveBlending, depthWrite: false });
+  const satGlowMatB = new THREE.SpriteMaterial({ map: starTex, color: '#7dd3fc', transparent: true, opacity: 0, blending: THREE.AdditiveBlending, depthWrite: false });
+  const satGlowA = new THREE.Sprite(satGlowMatA);
+  const satGlowB = new THREE.Sprite(satGlowMatB);
+  satGlowA.scale.set(0.18, 0.18, 1);
+  satGlowB.scale.set(0.16, 0.16, 1);
+  satA.add(satGlowA);
+  satB.add(satGlowB);
+  satA.position.set(0.62, 0, 0);
+  satB.position.set(-0.73, 0, 0);
+  orbRingA.add(satA);
+  orbRingB.add(satB);
+
+  // ===== 8. 4.0 跨代升级：12.02s 太阳神光爆发全三维扩张赤道星环冲击波 =====
+  const climaxRingGeo = new THREE.RingGeometry(0.46, 0.66, 128, 1);
+  climaxRingGeo.rotateX(-Math.PI / 2);
+  const climaxRingMat = new THREE.ShaderMaterial({
+    uniforms: {
+      uOpacity: { value: 0 },
+      uColorA: { value: new THREE.Color('#fde68a') },
+      uColorB: { value: new THREE.Color('#7dd3fc') },
+    },
+    vertexShader: /* glsl */ `
+      varying vec3 vPos;
+      void main() {
+        vPos = position;
+        gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0);
+      }
+    `,
+    fragmentShader: /* glsl */ `
+      uniform float uOpacity;
+      uniform vec3 uColorA;
+      uniform vec3 uColorB;
+      varying vec3 vPos;
+      void main() {
+        if (uOpacity <= 0.004) discard;
+        float r = length(vPos.xz);
+        float a = atan(vPos.z, vPos.x);
+        float d = (r - 0.56) / 0.10;
+        float core = exp(-d * d * 18.0);
+        float halo = exp(-d * d * 4.0) * 0.45;
+        vec3 col = mix(uColorB, uColorA, 0.5 + 0.5 * sin(a * 3.0));
+        col = mix(col, vec3(1.0), core * 0.78);
+        gl_FragColor = vec4(col * 1.4, (core + halo) * uOpacity);
+      }
+    `,
+    transparent: true,
+    blending: THREE.AdditiveBlending,
+    depthWrite: false,
+    side: THREE.DoubleSide,
+  });
+  const climaxRing = new THREE.Mesh(climaxRingGeo, climaxRingMat);
+  climaxRing.rotation.set(0.24, 0, -0.18);
+  climaxRing.visible = false;
+  climaxRing.renderOrder = 5;
+  group.add(climaxRing);
+
   function applyPalette(palette) {
     innerMat.uniforms.uVoidCol.value.copy(palette.orbVoid);
     innerMat.uniforms.uBlueCol.value.copy(palette.orbBlue);
@@ -480,9 +633,14 @@ export function createCelestialOrb({ starTex, sunburstTex }) {
     baseFlareMat.color.copy(palette.sunburstA);
     orbRingA.material.uniforms.uColor.value.copy(palette.wishTint);
     orbRingB.material.uniforms.uColor.value.copy(palette.canopyEdge);
+    g3Mat.uniforms.uTint.value.copy(palette.canopyEdge);
+    satGlowMatA.color.copy(palette.wishTint);
+    satGlowMatB.color.copy(palette.canopyEdge);
+    climaxRingMat.uniforms.uColorA.value.copy(palette.wishTint);
+    climaxRingMat.uniforms.uColorB.value.copy(palette.canopyEdge);
   }
 
-  function update(t, morph, wishImpact = 0.0) {
+  function update(t, morph, wishImpact = 0.0, audioEnergy = 0.0) {
     // 1:1 复刻原片三段式天球封神高潮 (step_83_shot_2 ~ shot_10)：
     // 1. 10.05s ~ 10.75s (shot_2): 5,600 颗清冽星海蕾丝空心光环率先于树尖之上凝结（内部纯黑星空，绝无暗灰圆盘！）
     // 2. 10.75s ~ 11.80s (shot_3~4): 深空玻璃星云天球从光环中央璀璨凝实并微胀至全屏视觉高潮！
@@ -502,8 +660,14 @@ export function createCelestialOrb({ starTex, sunburstTex }) {
 
     innerOrb.visible = orbBodyVis > 0.004;
     crystalShell.visible = orbBodyVis > 0.004;
+    innerGalaxy3D.visible = orbBodyVis > 0.004;
     innerOrb.scale.setScalar(pop);
     crystalShell.scale.setScalar(pop);
+    innerGalaxy3D.scale.setScalar(pop);
+    if (innerGalaxy3D.visible) {
+      g3Mat.uniforms.uTime.value = t;
+      g3Mat.uniforms.uOpacity.value = orbBodyVis * (0.92 + audioEnergy * 0.25 + wishImpact * 0.35);
+    }
 
     const haloPop = lerp(0.86, 1.02, smoothstep(10.05, 11.35, t)) * swell;
     haloCloud.scale.setScalar(haloPop);
@@ -540,24 +704,46 @@ export function createCelestialOrb({ starTex, sunburstTex }) {
     baseFlare.scale.setScalar(lerp(0.22, 0.44, wideMode) + burstSurge * 0.44 + wishImpact * 0.48);
     baseFlareMat.opacity = clamp(orbBodyVis * 0.12 + burstSurge * 0.68 + wideMode * 0.48 + wishImpact * 0.40, 0.0, 0.88);
 
-    // 终章专属双层钻晶星仪微环（13.2s+ 优雅显现，许愿撞击时同步流光增亮！）
+    // 终章专属双层钻晶星仪微环 + 双轨公转钻石守护卫星（13.2s+ 优雅显现，许愿撞击与配乐实时增亮！）
     const ringVis = smoothstep(13.25, 14.75, t);
     orbRingA.visible = ringVis > 0.004;
     orbRingB.visible = ringVis > 0.004;
     if (orbRingA.visible) {
       orbRingA.rotation.y = t * 0.24;
       orbRingB.rotation.y = -t * 0.19;
-      orbRingA.scale.setScalar(1.0 + wishImpact * 0.14);
-      orbRingB.scale.setScalar(1.0 + wishImpact * 0.22);
+      const satAngA = t * 1.15;
+      const satAngB = -t * 0.88 + 1.4;
+      satA.position.set(Math.cos(satAngA) * 0.62, Math.sin(satAngA) * 0.62, 0);
+      satB.position.set(Math.cos(satAngB) * 0.73, Math.sin(satAngB) * 0.73, 0);
+      satA.rotation.set(t * 2.2, t * 1.8, 0);
+      satB.rotation.set(-t * 1.9, t * 2.4, 0);
+      satMatA.opacity = ringVis * 0.95;
+      satMatB.opacity = ringVis * 0.90;
+      satGlowMatA.opacity = ringVis * (0.82 + audioEnergy * 0.25);
+      satGlowMatB.opacity = ringVis * (0.76 + audioEnergy * 0.25);
+
+      orbRingA.scale.setScalar(1.0 + wishImpact * 0.14 + audioEnergy * 0.04);
+      orbRingB.scale.setScalar(1.0 + wishImpact * 0.22 + audioEnergy * 0.05);
       orbRingA.material.uniforms.uTime.value = t;
-      orbRingA.material.uniforms.uOpacity.value = ringVis * (0.48 + wishImpact * 0.45);
+      orbRingA.material.uniforms.uOpacity.value = ringVis * (0.48 + wishImpact * 0.45 + audioEnergy * 0.18);
       orbRingB.material.uniforms.uTime.value = t;
-      orbRingB.material.uniforms.uOpacity.value = ringVis * (0.38 + wishImpact * 0.45);
+      orbRingB.material.uniforms.uOpacity.value = ringVis * (0.38 + wishImpact * 0.45 + audioEnergy * 0.18);
+    }
+
+    // 12.02s 太阳神光爆发全三维扩张赤道星环冲击波
+    const climaxP = clamp((t - 12.02) / 1.45, 0, 1);
+    climaxRing.visible = climaxP > 0.002 && climaxP < 0.995;
+    if (climaxRing.visible) {
+      const eased = 1.0 - Math.pow(1.0 - climaxP, 2.4);
+      climaxRing.scale.setScalar(lerp(0.75, 8.2, eased));
+      climaxRingMat.uniforms.uOpacity.value = Math.sin(climaxP * Math.PI) * (1.0 - climaxP * 0.4) * 0.88;
     }
   }
 
   function onResize() {
-    haloMat.uniforms.uPixelRatio.value = Math.min(window.devicePixelRatio, 1.5);
+    const pr = Math.min(window.devicePixelRatio, 1.5);
+    haloMat.uniforms.uPixelRatio.value = pr;
+    g3Mat.uniforms.uPixelRatio.value = pr;
   }
 
   return { group, applyPalette, update, onResize };

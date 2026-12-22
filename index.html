@@ -41,11 +41,15 @@
     <p class="wish-hint" id="wish-hint">✦ 轻触放飞许愿星 · 长按蓄力双星超新星 · 拖拽 360° 环游</p>
   </section>
 
-  <!-- 底部极简暗曜石玻璃中控胶囊（仅在 14.9s 全景定格后淡入） -->
+  <!-- 底部极简暗曜石玻璃中控胶囊（仅在 14.4s 全景定格后淡入，默认收起） -->
   <nav id="studio-dock" class="studio-dock" aria-label="星河交互控制栏">
     <button id="btn-wish" class="dock-btn is-accent" type="button" title="放飞超新星许愿彗星">
       <span>✦ 许愿</span>
       <span id="wish-badge" class="wish-badge" hidden>0</span>
+    </button>
+
+    <button id="btn-shower" class="dock-btn" type="button" title="一键绽放 12 连发漫天星河流星雨盛典">
+      <span>☄ 流星雨</span>
     </button>
 
     <div class="dock-divider"></div>
@@ -80,6 +84,9 @@
 
     <div class="dock-divider"></div>
 
+    <button id="btn-cruise" class="dock-icon-btn" type="button" title="开启 / 关闭 360° 电影自动缓巡 [C]" aria-label="电影缓巡">
+      <svg class="ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="9"/><path d="M3.6 9h16.8"/><path d="M3.6 15h16.8"/><path d="M11.5 3a17 17 0 0 0 0 18"/><path d="M12.5 3a17 17 0 0 1 0 18"/></svg>
+    </button>
     <button id="btn-audio" class="dock-icon-btn" type="button" title="开启 / 关闭星际配乐" aria-label="配乐">
       <svg class="ico ico-muted" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><polygon points="11 5 6 9 2 9 2 15 6 15 11 19 11 5"/><line x1="22" y1="9" x2="16" y2="15"/><line x1="16" y1="9" x2="22" y2="15"/></svg>
       <svg class="ico ico-sound" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" hidden><polygon points="11 5 6 9 2 9 2 15 6 15 11 19 11 5"/><path d="M15.54 8.46a5 5 0 0 1 0 7.07"/><path d="M19.07 4.93a10 10 0 0 1 0 14.14"/></svg>

@@ -10,6 +10,8 @@ export const ICONIC_CHAPTERS = [
 
 export function createStudioUi({
   onWish,
+  onShower,
+  onToggleCruise,
   onSelectTheme,
   onJumpChapter,
   onResumeLive,
@@ -30,6 +32,8 @@ export function createStudioUi({
 
   const dock = document.getElementById('studio-dock');
   const btnWish = document.getElementById('btn-wish');
+  const btnShower = document.getElementById('btn-shower');
+  const btnCruise = document.getElementById('btn-cruise');
   const wishBadge = document.getElementById('wish-badge');
   const btnPalette = document.getElementById('btn-palette');
   const paletteDot = document.getElementById('palette-dot');
@@ -282,6 +286,16 @@ export function createStudioUi({
     onWish?.();
   });
 
+  btnShower?.addEventListener('click', () => {
+    closePopovers();
+    onShower?.();
+  });
+
+  btnCruise?.addEventListener('click', () => {
+    closePopovers();
+    onToggleCruise?.();
+  });
+
   btnPalette?.addEventListener('click', (e) => {
     e.stopPropagation();
     const opening = !popPalette?.classList.contains('is-open');
@@ -397,6 +411,8 @@ export function createStudioUi({
     if (e.target && /^(INPUT|TEXTAREA)$/.test(e.target.tagName)) return;
     if (e.key === 'h' || e.key === 'H') {
       setCleanMode(!isClean);
+    } else if (e.key === 'c' || e.key === 'C') {
+      onToggleCruise?.();
     } else if (e.key === 'd' || e.key === 'D') {
       if (isClean) setCleanMode(false);
       else setDockHidden(!isDockHidden);
@@ -415,6 +431,9 @@ export function createStudioUi({
     isModalOpen: () => Boolean(modal?.classList.contains('is-open')),
     isCleanMode: () => isClean,
     isCardVisible: () => !isCardHidden,
+    setCruiseActive(active) {
+      btnCruise?.classList.toggle('is-active', Boolean(active));
+    },
     pulseCardOrnament() {
       if (!wishOrnamentEl) return;
       wishOrnamentEl.classList.remove('is-pulsing');

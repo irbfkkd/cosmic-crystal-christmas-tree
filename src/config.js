@@ -109,9 +109,32 @@ export const THEMES = {
     floorTint: '#fcd34d',
     wishTint: '#fbbf24',
   },
+  obsidian: {
+    id: 'obsidian',
+    name: '极夜铂钻',
+    desc: '高定典藏 · 冰川铂金 / 深蓝星钻 / 午夜黑曜',
+    swatch: 'linear-gradient(135deg, #ffffff 0%, #93c5fd 52%, #1e3a8a 100%)',
+    accent: '#bae6fd',
+    skyA: '#1d4ed8',
+    skyB: '#1e1b4b',
+    aurora: '#38bdf8',
+    canopyDeep: '#0c1a3e',
+    canopyMid: '#93c5fd',
+    canopyEdge: '#e0f2fe',
+    ribbonWarm: '#f1f5f9',
+    ribbonCool: '#7dd3fc',
+    orbVoid: '#040a1d',
+    orbBlue: '#1d4ed8',
+    orbViolet: '#38bdf8',
+    orbPeach: '#e0f2fe',
+    sunburstA: '#ffffff',
+    sunburstB: '#93c5fd',
+    floorTint: '#bae6fd',
+    wishTint: '#7dd3fc',
+  },
 };
 
-export const THEME_ORDER = ['opal', 'aurora', 'rose', 'gold'];
+export const THEME_ORDER = ['opal', 'aurora', 'rose', 'gold', 'obsidian'];
 
 export const DEFAULT_WISH = {
   title: 'Merry Christmas',

@@ -324,6 +324,66 @@ export function createBigBangIntro({ starTex, glintTex, streakTex, nebulaTex }) 
   genesisNebula.renderOrder = 5;
   group.add(genesisNebula);
 
+  // ===== 0B. 4.0 跨代升级：00:00.2 ~ 00:02.6《星际穿越》级相对论引力透镜爱因斯坦光环（随引力坍缩向奇点收束引爆！） =====
+  const lensGeo = new THREE.PlaneGeometry(6.2, 6.2);
+  const lensMat = new THREE.ShaderMaterial({
+    uniforms: {
+      uTime: { value: 0 },
+      uOpacity: { value: 0 },
+      uCollapse: { value: 0 },
+    },
+    vertexShader: /* glsl */ `
+      varying vec2 vUv;
+      void main() {
+        vUv = uv;
+        gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0);
+      }
+    `,
+    fragmentShader: /* glsl */ `
+      uniform float uTime;
+      uniform float uOpacity;
+      uniform float uCollapse;
+      varying vec2 vUv;
+      void main() {
+        if (uOpacity <= 0.004) discard;
+        vec2 p = (vUv - 0.5) * 2.0;
+        float r = length(p);
+        if (r >= 1.0) discard;
+        float a = atan(p.y, p.x);
+
+        // 双光子球爱因斯坦引力透镜环：随时间从 0.62 优雅坍缩至 0.24，蓄力至临界点引爆大爆炸！
+        float targetR = mix(0.60, 0.23, pow(uCollapse, 1.35));
+        float warp = 0.014 * sin(a * 3.0 - uTime * 2.4) + 0.009 * cos(a * 5.0 + uTime * 3.2);
+        float d1 = abs(r - (targetR + warp));
+        float d2 = abs(r - (targetR * 1.24 - warp * 0.8));
+
+        float photonRing = exp(-pow(d1 / 0.016, 2.0)) * 1.05;
+        float innerHalo = exp(-pow(d1 / 0.075, 2.0)) * 0.34;
+        float outerLensArc = exp(-pow(d2 / 0.024, 2.0)) * 0.52 * (0.45 + 0.55 * sin(a * 2.0 + uTime * 1.6));
+
+        // 相对论多普勒蓝移/金紫偏色：一侧电光冰青蓝移、一侧香槟紫晶红移！
+        float doppler = 0.5 + 0.5 * cos(a - uTime * 1.15);
+        vec3 blueShift = vec3(0.42, 0.88, 1.0);
+        vec3 goldShift = vec3(1.0, 0.82, 0.58);
+        vec3 violetShift = vec3(0.72, 0.52, 1.0);
+        vec3 ringCol = mix(violetShift, mix(goldShift, blueShift, doppler), 0.72);
+        ringCol = mix(ringCol, vec3(1.0, 0.99, 1.0), clamp(photonRing * 0.85, 0.0, 0.96));
+
+        float shimmer = 0.80 + 0.20 * sin(a * 14.0 - uTime * 6.0);
+        float alpha = (photonRing + innerHalo + outerLensArc) * shimmer * smoothstep(0.98, 0.72, r) * uOpacity;
+        if (alpha < 0.003) discard;
+        gl_FragColor = vec4(ringCol * (1.25 + uCollapse * 0.55), clamp(alpha, 0.0, 0.96));
+      }
+    `,
+    transparent: true,
+    blending: THREE.AdditiveBlending,
+    depthWrite: false,
+  });
+  const einsteinRing = new THREE.Mesh(lensGeo, lensMat);
+  einsteinRing.position.z = -0.10;
+  einsteinRing.renderOrder = 8;
+  group.add(einsteinRing);
+
   // ===== 1. 中心奇点星火（00:00.1 ~ 00:02.6） =====
   const seedCoreMat = new THREE.SpriteMaterial({
     map: starTex,
@@ -920,6 +980,15 @@ export function createBigBangIntro({ starTex, glintTex, streakTex, nebulaTex }) 
       genesisNebulaMat.uniforms.uExpand.value = expand;
       genesisNebulaMat.uniforms.uOpacity.value = genNebVis * lerp(0.56, 0.92, expand);
       genesisNebula.scale.setScalar(lerp(0.82, 1.55, expand));
+    }
+
+    // 0B. 相对论引力透镜爱因斯坦环（00:00.20 ~ 00:02.62 随引力收束骤然引爆！）
+    const lensVis = smoothstep(0.18, 0.72, t) * (1.0 - smoothstep(2.34, 2.66, t));
+    einsteinRing.visible = lensVis > 0.003;
+    if (einsteinRing.visible) {
+      lensMat.uniforms.uTime.value = t;
+      lensMat.uniforms.uCollapse.value = smoothstep(0.25, 2.45, t);
+      lensMat.uniforms.uOpacity.value = lensVis * 0.82;
     }
 
     // 1. 0.05s ~ 1.25s 奇点星火缓缓点燃 -> 2.4s 冲顶引爆

@@ -8,10 +8,14 @@ export function createCosmicSymphony() {
   let ctx = null;
   let master = null;
   let reverbGain = null;
+  let analyser = null;
+  let freqBuf = null;
   let enabled = false;
   let padStarted = false;
   let lastMusicBoxStep = -1;
   let lastTriggerSec = -1;
+  let impulseEnergy = 0;
+  let smoothEnergy = 0;
   const firedCues = new Set();
 
   // D 大调星际空灵水晶八音盒音阶（Hz）
@@ -57,7 +61,13 @@ export function createCosmicSymphony() {
     delayL.connect(reverbGain);
     delayR.connect(reverbGain);
     reverbGain.connect(master);
-    master.connect(ctx.destination);
+
+    analyser = ctx.createAnalyser();
+    analyser.fftSize = 128;
+    analyser.smoothingTimeConstant = 0.82;
+    freqBuf = new Uint8Array(analyser.frequencyBinCount);
+    master.connect(analyser);
+    analyser.connect(ctx.destination);
 
     // 把 delay 输入口挂在 reverbGain 上方便复用
     reverbGain._send = delayL;
@@ -91,16 +101,21 @@ export function createCosmicSymphony() {
 
   function playCrystalBell(freq, duration = 2.6, volume = 0.14, delaySec = 0) {
     if (!ctx || !enabled) return;
+    impulseEnergy = Math.min(1.0, impulseEnergy + volume * 2.4);
     const now = ctx.currentTime + delaySec;
     const osc1 = ctx.createOscillator();
     const osc2 = ctx.createOscillator();
+    const osc3 = ctx.createOscillator();
     osc1.type = 'sine';
     osc2.type = 'triangle';
+    osc3.type = 'sine';
     osc1.frequency.setValueAtTime(freq, now);
     osc2.frequency.setValueAtTime(freq * 2.0, now);
+    osc3.frequency.setValueAtTime(freq * 3.0, now);
 
     const g1 = ctx.createGain();
     const g2 = ctx.createGain();
+    const g3 = ctx.createGain();
     g1.gain.setValueAtTime(0.0001, now);
     g1.gain.linearRampToValueAtTime(volume, now + 0.014);
     g1.gain.exponentialRampToValueAtTime(0.0001, now + duration);
@@ -109,22 +124,32 @@ export function createCosmicSymphony() {
     g2.gain.linearRampToValueAtTime(volume * 0.24, now + 0.01);
     g2.gain.exponentialRampToValueAtTime(0.0001, now + duration * 0.45);
 
+    g3.gain.setValueAtTime(0.0001, now);
+    g3.gain.linearRampToValueAtTime(volume * 0.09, now + 0.008);
+    g3.gain.exponentialRampToValueAtTime(0.0001, now + duration * 0.28);
+
     osc1.connect(g1);
     osc2.connect(g2);
+    osc3.connect(g3);
     g1.connect(master);
     g2.connect(master);
+    g3.connect(master);
     if (reverbGain && reverbGain._send) {
       g1.connect(reverbGain._send);
+      g3.connect(reverbGain._send);
     }
 
     osc1.start(now);
     osc2.start(now);
+    osc3.start(now);
     osc1.stop(now + duration + 0.05);
     osc2.stop(now + duration * 0.5 + 0.05);
+    osc3.stop(now + duration * 0.35 + 0.05);
   }
 
   function playSubBoom(startFreq = 98, endFreq = 32, duration = 2.2, volume = 0.34) {
     if (!ctx || !enabled) return;
+    impulseEnergy = Math.min(1.0, impulseEnergy + volume * 2.2);
     const now = ctx.currentTime;
     const osc = ctx.createOscillator();
     osc.type = 'sine';
@@ -237,6 +262,31 @@ export function createCosmicSymphony() {
     playChordSwell([587.33, 739.99, 880.0, 1108.73, 1318.51, 1760.0], 3.8, 0.10);
   }
 
+  function playMeteorShower() {
+    if (!enabled || !ctx) return;
+    playSubBoom(94, 34, 2.2, 0.28);
+    // 璀璨竖琴滑音星河瀑布和弦
+    const arp = [440.0, 587.33, 659.25, 739.99, 880.0, 1108.73, 1174.66, 1318.51, 1479.98, 1760.0];
+    arp.forEach((f, idx) => {
+      playCrystalBell(f, 3.2, 0.085, idx * 0.075);
+    });
+  }
+
+  function getEnergy(dt = 0.016) {
+    const safeDt = Math.max(dt, 0.016);
+    impulseEnergy *= Math.exp(-safeDt * 2.4);
+    let fftVal = 0;
+    if (enabled && analyser && freqBuf) {
+      analyser.getByteFrequencyData(freqBuf);
+      let sum = 0;
+      for (let i = 0; i < 24; i++) sum += freqBuf[i];
+      fftVal = Math.min(1.0, (sum / (24 * 160)));
+    }
+    const target = enabled ? Math.min(1.0, Math.max(fftVal, impulseEnergy * 0.85)) : 0;
+    smoothEnergy += (target - smoothEnergy) * (1.0 - Math.exp(-safeDt * 6.5));
+    return smoothEnergy;
+  }
+
   return {
     toggle,
     isEnabled: () => enabled,
@@ -244,5 +294,7 @@ export function createCosmicSymphony() {
     update,
     playWishLaunch,
     playWishImpact,
+    playMeteorShower,
+    getEnergy,
   };
 }

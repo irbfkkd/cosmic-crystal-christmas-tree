@@ -268,8 +268,8 @@ export function createWishComet({ starTex, glintTex, streakTex }) {
     });
   }
 
-  // ===== 4. 深空偶发流星 & 许愿双子流星（razor-thin 电影级流星划过夜空！） =====
-  const MAX_METEORS = 4;
+  // ===== 4. 4.0 升级：16 通道电影级漫天流星雨盛典（支持一键触发 12 连发彩钻流星雨 + 许愿联动！） =====
+  const MAX_METEORS = 16;
   const meteors = [];
   for (let i = 0; i < MAX_METEORS; i++) {
     const mat = new THREE.SpriteMaterial({
@@ -558,6 +558,33 @@ export function createWishComet({ starTex, glintTex, streakTex }) {
     launchFromWorld(p, onImpact);
   }
 
+  // 4.0 跨代魔法：一键触发「漫天星河流星雨盛典」（12 道彩钻流星交错划破天穹 + 双螺旋皇家超新星齐发！）
+  function launchMeteorShower(onImpact = null) {
+    const showerPalette = ['#fde68a', '#7dd3fc', '#f9a8d4', '#c4b5fd', '#ffffff', '#5eead4'];
+    for (let i = 0; i < 12; i++) {
+      const slot = meteors[i % MAX_METEORS];
+      slot.active = true;
+      slot.elapsed = -(i * 0.16 + Math.random() * 0.08);
+      slot.duration = 0.85 + Math.random() * 0.45;
+      const fromRight = i % 3 !== 0;
+      const sx = (fromRight ? 1 : -1) * (5.5 + Math.random() * 12.0);
+      const sy = 4.6 + Math.random() * 7.6;
+      const sz = -10.0 - Math.random() * 10.0;
+      slot.start.set(sx, sy, sz);
+      slot.end.set(
+        sx + (fromRight ? -1 : 1) * (12.0 + Math.random() * 7.0),
+        sy - (4.0 + Math.random() * 3.6),
+        sz
+      );
+      slot.mat.color.set(showerPalette[i % showerPalette.length]);
+      slot.mat.rotation = Math.atan2(slot.end.y - slot.start.y, slot.end.x - slot.start.x);
+      slot.sprite.visible = false;
+    }
+    // 同步左右双翼起飞双螺旋超新星许愿彗星，引爆全树流金瀑布 + 星镜湖三重引力涟漪！
+    launchFromWorld(new THREE.Vector3(-4.4, 2.2, 2.2), onImpact, { sideSign: -1, duration: 1.05, isGrand: true });
+    launchFromWorld(new THREE.Vector3(4.2, 2.6, 2.0), null, { sideSign: 1, duration: 1.15, isGrand: true });
+  }
+
   function setTintColor(col) {
     tintColor.copy(col);
     impactRingMat.uniforms.uColor.value.copy(col);
@@ -813,6 +840,7 @@ export function createWishComet({ starTex, glintTex, streakTex }) {
     launchFromClient,
     launchGrandFromClient,
     launchScenic,
+    launchMeteorShower,
     emitCursorStar,
     setChargeState,
     setTintColor,

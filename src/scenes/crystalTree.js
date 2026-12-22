@@ -1009,6 +1009,405 @@ export function createCrystalTree({ starTex, glintTex }) {
   crystalPrisms.renderOrder = 6;
   group.add(crystalPrisms);
 
+  // =========================================================================
+  // 6. 4.0 跨代升级：260 枚真实 3D 镂空六芒巴卡拉冰晶雪花高定挂饰（滚轮拉近可赏 3D 切面雪花彩虹火彩！）
+  // =========================================================================
+  function buildSnowflakeCrystalGeometry() {
+    const pos = [];
+    const pushQuad = (a, b, c, d) => {
+      pos.push(...a, ...b, ...c, ...a, ...c, ...d);
+    };
+    const pushArm = (angle, len, wMid, thickness) => {
+      const ca = Math.cos(angle);
+      const sa = Math.sin(angle);
+      const px = -sa;
+      const py = ca;
+      const p0 = [0, 0, 0];
+      const pTip = [ca * len, sa * len, 0];
+      const pL = [ca * len * 0.45 + px * wMid, sa * len * 0.45 + py * wMid, 0];
+      const pR = [ca * len * 0.45 - px * wMid, sa * len * 0.45 - py * wMid, 0];
+      const pF = [ca * len * 0.38, sa * len * 0.38, thickness];
+      const pB = [ca * len * 0.38, sa * len * 0.38, -thickness];
+      // 前后两面立体棱面（真实 3D 宝石切面法线！）
+      pushQuad(p0, pL, pTip, pF);
+      pushQuad(p0, pF, pTip, pR);
+      pushQuad(p0, pB, pTip, pL);
+      pushQuad(p0, pR, pTip, pB);
+
+      // 两侧精致冰晶分叉（v 字形雪花枝桠）
+      for (const side of [-1, 1]) {
+        const bx = ca * len * 0.56;
+        const by = sa * len * 0.56;
+        const bAng = angle + side * 0.92;
+        const bca = Math.cos(bAng);
+        const bsa = Math.sin(bAng);
+        const bLen = len * 0.36;
+        const bpx = -bsa * wMid * 0.48;
+        const bpy = bca * wMid * 0.48;
+        const bTip = [bx + bca * bLen, by + bsa * bLen, 0];
+        const b1 = [bx + bca * bLen * 0.4 + bpx, by + bsa * bLen * 0.4 + bpy, thickness * 0.6];
+        const b2 = [bx + bca * bLen * 0.4 - bpx, by + bsa * bLen * 0.4 - bpy, -thickness * 0.6];
+        pos.push(bx, by, 0, ...b1, ...bTip);
+        pos.push(bx, by, 0, ...bTip, ...b2);
+      }
+    };
+    for (let k = 0; k < 6; k++) {
+      pushArm((k / 6) * Math.PI * 2, 0.088, 0.015, 0.014);
+    }
+    const geo = new THREE.BufferGeometry();
+    geo.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
+    geo.computeVertexNormals();
+    return geo;
+  }
+
+  const flakeCount = Math.round(260 * Math.max(scale, 0.72));
+  const flakeGeo = buildSnowflakeCrystalGeometry();
+  const flPos = new Float32Array(flakeCount * 3);
+  const flMeta = new Float32Array(flakeCount * 4); // x: scale, y: phase, z: spinSpeed, w: tierNorm
+  for (let i = 0; i < flakeCount; i++) {
+    const tSpec = pickTier();
+    const v = 0.52 + rand() * 0.44;
+    const rBase = lerp(tSpec.rTop, tSpec.rBot, Math.pow(v, 1.54));
+    const yBase = lerp(tSpec.yTop, tSpec.yBot, Math.pow(v, 0.88));
+    const th = rand() * Math.PI * 2;
+    const wingMod =
+      0.078 * Math.sin(th * (tSpec.wings * 0.5) + tSpec.seed) +
+      0.045 * Math.cos(th * (tSpec.wings * 0.9) - tSpec.seed * 1.5);
+    const r = rBase * (1.0 + wingMod * Math.pow(v, 1.25)) * (0.78 + rand() * 0.16);
+    flPos[i * 3] = Math.cos(th) * r;
+    flPos[i * 3 + 1] = Math.max(0.62, yBase + Math.pow(v, 2.3) * 0.14 - 0.04);
+    flPos[i * 3 + 2] = Math.sin(th) * r;
+    // 精巧卡地亚高定微雕雪花尺度：远看细腻璀璨如钻饰，滚轮拉近尽显 3D 镂空六芒切面！
+    flMeta[i * 4] = 0.36 + Math.pow(rand(), 2.3) * 0.58;
+    flMeta[i * 4 + 1] = rand() * Math.PI * 2;
+    flMeta[i * 4 + 2] = (rand() < 0.5 ? 1 : -1) * (0.55 + rand() * 1.15);
+    flMeta[i * 4 + 3] = clamp(yBase / 6.84, 0, 1);
+  }
+  flakeGeo.setAttribute('aInstPos', new THREE.InstancedBufferAttribute(flPos, 3));
+  flakeGeo.setAttribute('aInstMeta', new THREE.InstancedBufferAttribute(flMeta, 4));
+
+  const flakeMat = new THREE.ShaderMaterial({
+    uniforms: {
+      uTime: { value: 0 },
+      uVis: { value: 0 },
+      uColMid: { value: new THREE.Color('#adb7fa') },
+      uColEdge: { value: new THREE.Color('#7dd3fc') },
+      uWishCol: { value: new THREE.Color('#fde68a') },
+      uWishWaveY: { value: 9.0 },
+      uWishStrength: { value: 0.0 },
+      uAudioEnergy: { value: 0.0 },
+    },
+    vertexShader: /* glsl */ `
+      attribute vec3 aInstPos;
+      attribute vec4 aInstMeta;
+      uniform float uTime;
+      varying vec3 vNormalW;
+      varying vec3 vViewDir;
+      varying vec3 vWorldPos;
+      varying float vPhase;
+      void main() {
+        vPhase = aInstMeta.y;
+        float spinY = uTime * aInstMeta.z + aInstMeta.y;
+        float spinZ = sin(uTime * 0.9 + aInstMeta.y) * 0.32;
+        float cy = cos(spinY), sy = sin(spinY);
+        float cz = cos(spinZ), sz = sin(spinZ);
+
+        vec3 p = position * aInstMeta.x;
+        vec3 p1 = vec3(p.x * cz - p.y * sz, p.x * sz + p.y * cz, p.z);
+        vec3 p2 = vec3(p1.x * cy - p1.z * sy, p1.y, p1.x * sy + p1.z * cy);
+
+        vec3 n1 = vec3(normal.x * cz - normal.y * sz, normal.x * sz + normal.y * cz, normal.z);
+        vec3 n2 = vec3(n1.x * cy - n1.z * sy, n1.y, n1.x * sy + n1.z * cy);
+
+        vec3 origin = aInstPos;
+        origin.y += sin(uTime * 1.65 + aInstMeta.y) * 0.028;
+        vec4 wp = modelMatrix * vec4(origin + p2, 1.0);
+        vWorldPos = wp.xyz;
+        vNormalW = normalize(mat3(modelMatrix) * n2);
+        vViewDir = normalize(cameraPosition - wp.xyz);
+        gl_Position = projectionMatrix * viewMatrix * wp;
+      }
+    `,
+    fragmentShader: /* glsl */ `
+      uniform float uTime;
+      uniform float uVis;
+      uniform vec3 uColMid;
+      uniform vec3 uColEdge;
+      uniform vec3 uWishCol;
+      uniform float uWishWaveY;
+      uniform float uWishStrength;
+      uniform float uAudioEnergy;
+      varying vec3 vNormalW;
+      varying vec3 vViewDir;
+      varying vec3 vWorldPos;
+      varying float vPhase;
+      void main() {
+        if (uVis <= 0.004) discard;
+        vec3 N = normalize(vNormalW);
+        vec3 V = normalize(vViewDir);
+        float ndotv = abs(dot(N, V));
+        float fresnel = pow(1.0 - ndotv, 1.85);
+        vec3 L1 = normalize(vec3(0.0, 7.31, 0.0) - vWorldPos);
+        vec3 L2 = normalize(vec3(0.5, 0.6, 0.8));
+        float spec = pow(max(dot(reflect(-L1, N), V), 0.0), 18.0) * 1.3 +
+                     pow(max(dot(reflect(-L2, N), V), 0.0), 26.0) * 1.5;
+
+        float disp = dot(N, V) * 7.5 + vPhase + uTime * 1.6;
+        vec3 fire = vec3(0.58 + 0.42 * sin(disp), 0.58 + 0.42 * sin(disp + 2.094), 0.58 + 0.42 * sin(disp + 4.188));
+        float wishBand = exp(-pow((vWorldPos.y - uWishWaveY) * 1.1, 2.0)) * uWishStrength;
+
+        vec3 col = mix(uColEdge, vec3(1.0), 0.52) * (0.45 + 0.55 * ndotv) + fire * fresnel * 0.62 + vec3(1.0, 0.99, 0.96) * spec;
+        col = mix(col, mix(uWishCol, vec3(1.0), 0.45), clamp(wishBand * 0.85, 0.0, 0.92));
+        float tw = 0.58 + 0.42 * pow(0.5 + 0.5 * sin(uTime * 3.1 + vPhase), 2.0) + uAudioEnergy * 0.28;
+        float alpha = (0.28 + fresnel * 0.44 + spec * 0.78 + wishBand * 0.42) * tw * uVis;
+        if (alpha < 0.005) discard;
+        gl_FragColor = vec4(col * (1.18 + wishBand * 0.55 + uAudioEnergy * 0.25), clamp(alpha, 0.0, 0.98));
+      }
+    `,
+    transparent: true,
+    blending: THREE.AdditiveBlending,
+    depthWrite: false,
+    side: THREE.DoubleSide,
+  });
+  const snowflakesInstanced = new THREE.InstancedMesh(flakeGeo, flakeMat, flakeCount);
+  for (let i = 0; i < flakeCount; i++) snowflakesInstanced.setMatrixAt(i, identMat);
+  snowflakesInstanced.instanceMatrix.needsUpdate = true;
+  snowflakesInstanced.frustumCulled = false;
+  snowflakesInstanced.renderOrder = 6;
+  group.add(snowflakesInstanced);
+
+  // =========================================================================
+  // 7. 4.0 跨代升级：1,800 颗枝梢缓落发光星霜微雪（从树冠枝翼轻盈飘落并在星镜湖面微光消散！）
+  // =========================================================================
+  const frostCount = Math.round(1800 * Math.max(scale, 0.72));
+  const frOrigin = new Float32Array(frostCount * 3);
+  const frMeta = new Float32Array(frostCount * 4); // x: speed, y: phase, z: size, w: tint
+  for (let i = 0; i < frostCount; i++) {
+    const tSpec = pickTier();
+    const v = 0.35 + rand() * 0.62;
+    const r = lerp(tSpec.rTop, tSpec.rBot, Math.pow(v, 1.54)) * (0.65 + rand() * 0.46);
+    const th = rand() * Math.PI * 2;
+    frOrigin[i * 3] = Math.cos(th) * r;
+    frOrigin[i * 3 + 1] = Math.max(0.55, lerp(tSpec.yTop, tSpec.yBot, Math.pow(v, 0.88)));
+    frOrigin[i * 3 + 2] = Math.sin(th) * r;
+    frMeta[i * 4] = 0.14 + rand() * 0.22;
+    frMeta[i * 4 + 1] = rand();
+    frMeta[i * 4 + 2] = 0.32 + Math.pow(rand(), 2.6) * 0.88;
+    frMeta[i * 4 + 3] = rand();
+  }
+  const frostGeo = new THREE.BufferGeometry();
+  frostGeo.setAttribute('position', new THREE.BufferAttribute(frOrigin, 3));
+  frostGeo.setAttribute('aMeta', new THREE.BufferAttribute(frMeta, 4));
+  const frostMat = new THREE.ShaderMaterial({
+    uniforms: {
+      uTime: { value: 0 },
+      uVis: { value: 0 },
+      uWarmCol: { value: new THREE.Color('#fde68a') },
+      uCoolCol: { value: new THREE.Color('#e0f2fe') },
+      uPixelRatio: { value: Math.min(window.devicePixelRatio, 1.5) },
+      uMap: { value: starTex },
+    },
+    vertexShader: /* glsl */ `
+      attribute vec4 aMeta;
+      uniform float uTime;
+      uniform float uPixelRatio;
+      varying float vAlpha;
+      varying float vTint;
+      varying float vKiss;
+      void main() {
+        float cycle = fract(aMeta.y + uTime * aMeta.x * 0.18);
+        float y = mix(position.y, 0.03, cycle);
+        float drift = cycle * 0.75;
+        float swayA = uTime * 0.85 + aMeta.y * 24.0;
+        vec3 pos = vec3(
+          position.x + cos(swayA) * (0.14 + drift * 0.25),
+          y,
+          position.z + sin(swayA * 0.85) * (0.14 + drift * 0.25)
+        );
+        vec4 mvPosition = modelViewMatrix * vec4(pos, 1.0);
+        float kiss = exp(-pow((cycle - 0.94) * 18.0, 2.0));
+        vKiss = kiss;
+        vTint = aMeta.w;
+        float env = smoothstep(0.0, 0.12, cycle) * smoothstep(1.0, 0.92, cycle);
+        float tw = 0.50 + 0.50 * sin(uTime * 4.5 + aMeta.y * 40.0);
+        vAlpha = clamp(env * tw * 0.72 + kiss * 0.55, 0.0, 1.0);
+        float sz = aMeta.z * (1.0 + kiss * 1.1) * uPixelRatio * (30.0 / max(-mvPosition.z, 1.0));
+        gl_PointSize = clamp(sz, 1.0, 10.5);
+        gl_Position = projectionMatrix * mvPosition;
+      }
+    `,
+    fragmentShader: /* glsl */ `
+      uniform sampler2D uMap;
+      uniform float uVis;
+      uniform vec3 uWarmCol;
+      uniform vec3 uCoolCol;
+      varying float vAlpha;
+      varying float vTint;
+      varying float vKiss;
+      void main() {
+        if (uVis <= 0.004 || vAlpha <= 0.004) discard;
+        vec4 tex = texture2D(uMap, gl_PointCoord);
+        if (tex.a < 0.015) discard;
+        vec3 col = mix(uCoolCol, uWarmCol, step(0.62, vTint));
+        col = mix(col, vec3(1.0), clamp(tex.r * 0.65 + vKiss * 0.75, 0.0, 1.0));
+        gl_FragColor = vec4(col * 1.18, tex.a * vAlpha * uVis * 0.85);
+      }
+    `,
+    transparent: true,
+    blending: THREE.AdditiveBlending,
+    depthWrite: false,
+  });
+  const fallingFrostPoints = new THREE.Points(frostGeo, frostMat);
+  fallingFrostPoints.frustumCulled = false;
+  fallingFrostPoints.renderOrder = 5;
+  group.add(fallingFrostPoints);
+
+  // =========================================================================
+  // 8. 4.0 跨代绝杀：无垠星镜湖「真实水波镜面倒影神树」（倒影冠层 + 7,200 颗镜湖星辉倒影粒子！）
+  // =========================================================================
+  const reflCanopyMat = new THREE.ShaderMaterial({
+    uniforms: {
+      uTime: { value: 0 },
+      uVis: { value: 0 },
+      uDeepCol: { value: new THREE.Color('#24295c') },
+      uMidCol: { value: new THREE.Color('#adb7fa') },
+      uEdgeCol: { value: new THREE.Color('#7dd3fc') },
+      uWishCol: { value: new THREE.Color('#fde68a') },
+      uWishStrength: { value: 0.0 },
+    },
+    vertexShader: /* glsl */ `
+      attribute vec3 aMeta;
+      uniform float uTime;
+      uniform float uWishStrength;
+      varying vec2 vUv;
+      varying vec3 vMeta;
+      varying float vDepth;
+      void main() {
+        vUv = uv;
+        vMeta = aMeta;
+        // 将树冠优雅镜像至星镜湖面下方 (y < 0)，并随水波与许愿涟漪轻盈荡漾！
+        float depth = position.y * 0.56;
+        vDepth = depth;
+        float rippleAmp = (0.045 + uWishStrength * 0.14) * smoothstep(0.0, 1.8, depth);
+        float waveX = sin(depth * 5.8 - uTime * 2.4 + position.z * 1.8) * rippleAmp;
+        float waveZ = cos(depth * 4.9 - uTime * 2.0 + position.x * 1.8) * rippleAmp;
+        vec3 mirrored = vec3(position.x + waveX, -depth - 0.02, position.z + waveZ);
+        gl_Position = projectionMatrix * modelViewMatrix * vec4(mirrored, 1.0);
+      }
+    `,
+    fragmentShader: /* glsl */ `
+      uniform float uTime;
+      uniform float uVis;
+      uniform vec3 uDeepCol;
+      uniform vec3 uMidCol;
+      uniform vec3 uEdgeCol;
+      uniform vec3 uWishCol;
+      uniform float uWishStrength;
+      varying vec2 vUv;
+      varying vec3 vMeta;
+      varying float vDepth;
+      void main() {
+        if (uVis <= 0.004) discard;
+        float feather = smoothstep(vMeta.y, vMeta.y - 0.24, vUv.y);
+        if (feather <= 0.004) discard;
+        // 湖面水平水波明暗条纹 + 丝绒深度渐隐（如真实无垠黑曜石星镜湖倒影！）
+        float depthFade = exp(-vDepth * 1.12) * smoothstep(0.0, 0.16, vDepth);
+        float waterScan = 0.56 + 0.44 * sin(vDepth * 18.0 - uTime * 2.8 + vUv.x * 14.0);
+        vec3 col = mix(uMidCol, uEdgeCol, 0.58 + 0.25 * sin(vUv.x * 6.283 + uTime * 0.5));
+        col = mix(col, uWishCol, clamp(uWishStrength * 0.55, 0.0, 0.72));
+        float alpha = feather * depthFade * waterScan * uVis * 0.048;
+        if (alpha < 0.002) discard;
+        gl_FragColor = vec4(col * 1.12, clamp(alpha, 0.0, 0.38));
+      }
+    `,
+    transparent: true,
+    blending: THREE.AdditiveBlending,
+    depthWrite: false,
+    side: THREE.DoubleSide,
+  });
+  const reflectionCanopy = new THREE.Mesh(canopyGeo, reflCanopyMat);
+  reflectionCanopy.frustumCulled = false;
+  reflectionCanopy.renderOrder = 0;
+  group.add(reflectionCanopy);
+
+  // 7,200 颗星镜湖倒影星尘粒子（清晰映出七层水晶枝翼与顶部天球微光在湖中的粼粼倒影！）
+  const reflStarCount = Math.round(7200 * scale);
+  const rsPos = new Float32Array(reflStarCount * 3);
+  const rsMeta = new Float32Array(reflStarCount * 3);
+  const rsCol = new Float32Array(reflStarCount * 3);
+  for (let i = 0; i < reflStarCount; i++) {
+    const srcIdx = Math.floor((i / reflStarCount) * particleCount);
+    rsPos[i * 3] = pTreePos[srcIdx * 3];
+    rsPos[i * 3 + 1] = pTreePos[srcIdx * 3 + 1];
+    rsPos[i * 3 + 2] = pTreePos[srcIdx * 3 + 2];
+    rsMeta[i * 3] = pMeta[srcIdx * 3] * 0.95;
+    rsMeta[i * 3 + 1] = pMeta[srcIdx * 3 + 1];
+    rsMeta[i * 3 + 2] = pMeta[srcIdx * 3 + 2];
+    rsCol[i * 3] = pColors[srcIdx * 3];
+    rsCol[i * 3 + 1] = pColors[srcIdx * 3 + 1];
+    rsCol[i * 3 + 2] = pColors[srcIdx * 3 + 2];
+  }
+  const rsGeo = new THREE.BufferGeometry();
+  rsGeo.setAttribute('position', new THREE.BufferAttribute(rsPos, 3));
+  rsGeo.setAttribute('aMeta', new THREE.BufferAttribute(rsMeta, 3));
+  rsGeo.setAttribute('color', new THREE.BufferAttribute(rsCol, 3));
+  const rsMat = new THREE.ShaderMaterial({
+    uniforms: {
+      uTime: { value: 0 },
+      uVis: { value: 0 },
+      uThemeTint: { value: new THREE.Color('#ffffff') },
+      uThemeMix: { value: 0.0 },
+      uWishStrength: { value: 0.0 },
+      uPixelRatio: { value: Math.min(window.devicePixelRatio, 1.5) },
+      uMap: { value: starTex },
+    },
+    vertexShader: /* glsl */ `
+      attribute vec3 aMeta;
+      uniform float uTime;
+      uniform float uVis;
+      uniform vec3 uThemeTint;
+      uniform float uThemeMix;
+      uniform float uWishStrength;
+      uniform float uPixelRatio;
+      varying vec3 vColor;
+      varying float vAlpha;
+      void main() {
+        float depth = position.y * 0.56;
+        float ripple = (0.055 + uWishStrength * 0.16) * smoothstep(0.0, 1.6, depth);
+        float wx = sin(depth * 6.5 - uTime * 2.5 + aMeta.y) * ripple;
+        float wz = cos(depth * 5.2 - uTime * 2.1 + aMeta.y) * ripple;
+        vec3 pos = vec3(position.x + wx, -depth - 0.03, position.z + wz);
+        vec4 mvPosition = modelViewMatrix * vec4(pos, 1.0);
+        float depthFade = exp(-depth * 0.88) * smoothstep(0.0, 0.12, depth);
+        float tw = 0.45 + 0.55 * sin(uTime * 3.4 + aMeta.y);
+        vColor = mix(color, mix(color, uThemeTint, 0.55), uThemeMix);
+        vAlpha = depthFade * tw * uVis * 0.50;
+        float sz = aMeta.x * 1.12 * uPixelRatio * (30.0 / max(-mvPosition.z, 1.0));
+        gl_PointSize = clamp(sz, 1.0, 10.5);
+        gl_Position = projectionMatrix * mvPosition;
+      }
+    `,
+    fragmentShader: /* glsl */ `
+      uniform sampler2D uMap;
+      varying vec3 vColor;
+      varying float vAlpha;
+      void main() {
+        if (vAlpha <= 0.004) discard;
+        vec4 tex = texture2D(uMap, gl_PointCoord);
+        if (tex.a < 0.015) discard;
+        gl_FragColor = vec4(vColor * 0.96, tex.a * vAlpha);
+      }
+    `,
+    vertexColors: true,
+    transparent: true,
+    blending: THREE.AdditiveBlending,
+    depthWrite: false,
+  });
+  const reflectionStars = new THREE.Points(rsGeo, rsMat);
+  reflectionStars.frustumCulled = false;
+  reflectionStars.renderOrder = 0;
+  group.add(reflectionStars);
+
   function applyPalette(palette, isDefaultOpal = true) {
     canopyMat.uniforms.uDeepCol.value.copy(palette.canopyDeep);
     canopyMat.uniforms.uMidCol.value.copy(palette.canopyMid);
@@ -1028,9 +1427,20 @@ export function createCrystalTree({ starTex, glintTex }) {
     coreMat.uniforms.uWishCol.value.copy(palette.wishTint);
     garlandMat.uniforms.uWarmCol.value.copy(palette.wishTint);
     garlandMat.uniforms.uEdgeCol.value.copy(palette.canopyEdge);
+    flakeMat.uniforms.uColMid.value.copy(palette.canopyMid);
+    flakeMat.uniforms.uColEdge.value.copy(palette.canopyEdge);
+    flakeMat.uniforms.uWishCol.value.copy(palette.wishTint);
+    frostMat.uniforms.uWarmCol.value.copy(palette.wishTint);
+    frostMat.uniforms.uCoolCol.value.copy(palette.canopyEdge);
+    reflCanopyMat.uniforms.uDeepCol.value.copy(palette.canopyDeep);
+    reflCanopyMat.uniforms.uMidCol.value.copy(palette.canopyMid);
+    reflCanopyMat.uniforms.uEdgeCol.value.copy(palette.canopyEdge);
+    reflCanopyMat.uniforms.uWishCol.value.copy(palette.wishTint);
+    rsMat.uniforms.uThemeTint.value.copy(palette.canopyMid);
+    rsMat.uniforms.uThemeMix.value = isDefaultOpal ? 0.0 : 0.62;
   }
 
-  function update(t, morph, wishWaveY = 9.0, wishStrength = 0.0) {
+  function update(t, morph, wishWaveY = 9.0, wishStrength = 0.0, audioEnergy = 0.0) {
     group.visible = morph > 0.002;
     if (!group.visible) return;
 
@@ -1039,23 +1449,34 @@ export function createCrystalTree({ starTex, glintTex }) {
     // 00:09.65 ~ 00:11.15 提前平滑舒展归位至 y=6.84，确保天球在 y=7.31 凝聚时树尖优雅轻吻球底绝不刺穿球心！
     const spireShape = 1.0 - smoothstep(9.65, 11.15, t);
 
-    canopyMesh.rotation.y = t * 0.14 * morph;
-    innerCoreMesh.rotation.y = t * 0.14 * morph;
-    filamentMesh.rotation.y = t * 0.14 * morph;
-    crystalPrisms.rotation.y = t * 0.14 * morph;
-    garlandPoints.rotation.y = t * 0.14 * morph;
+    // 4.0 电影级联动：12.02s 天球太阳神光爆发瞬间，自动触发一道自树顶倾泻而下的克制流金唤醒光波！
+    const wakeP = clamp((t - 12.02) / 1.75, 0, 1);
+    const wakeStrength = wakeP > 0 && wakeP < 1 ? Math.sin(wakeP * Math.PI) * 0.42 : 0.0;
+    const wakeY = lerp(7.05, -0.35, wakeP);
+    const effWaveY = wishStrength > 0.05 ? wishWaveY : wakeY;
+    const effWaveStrength = Math.max(wishStrength, wakeStrength) + audioEnergy * 0.14;
+
+    const spinAngle = t * 0.14 * morph;
+    canopyMesh.rotation.y = spinAngle;
+    innerCoreMesh.rotation.y = spinAngle;
+    filamentMesh.rotation.y = spinAngle;
+    crystalPrisms.rotation.y = spinAngle;
+    garlandPoints.rotation.y = spinAngle;
+    snowflakesInstanced.rotation.y = spinAngle;
+    reflectionCanopy.rotation.y = spinAngle;
+    reflectionStars.rotation.y = spinAngle;
 
     coreMat.uniforms.uTime.value = t;
     coreMat.uniforms.uVis.value = smoothstep(0.18, 0.85, morph);
     coreMat.uniforms.uSpireShape.value = spireShape;
-    coreMat.uniforms.uWishWaveY.value = wishWaveY;
-    coreMat.uniforms.uWishStrength.value = wishStrength;
+    coreMat.uniforms.uWishWaveY.value = effWaveY;
+    coreMat.uniforms.uWishStrength.value = effWaveStrength;
 
     canopyMat.uniforms.uTime.value = t;
     canopyMat.uniforms.uMorph.value = morph;
     canopyMat.uniforms.uSpireShape.value = spireShape;
-    canopyMat.uniforms.uWishWaveY.value = wishWaveY;
-    canopyMat.uniforms.uWishStrength.value = wishStrength;
+    canopyMat.uniforms.uWishWaveY.value = effWaveY;
+    canopyMat.uniforms.uWishStrength.value = effWaveStrength;
 
     filamentMat.uniforms.uTime.value = t;
     filamentMat.uniforms.uMorph.value = morph;
@@ -1064,27 +1485,49 @@ export function createCrystalTree({ starTex, glintTex }) {
     pMat.uniforms.uTime.value = t;
     pMat.uniforms.uMorph.value = morph;
     pMat.uniforms.uSpireShape.value = spireShape;
-    pMat.uniforms.uWishWaveY.value = wishWaveY;
-    pMat.uniforms.uWishStrength.value = wishStrength;
+    pMat.uniforms.uWishWaveY.value = effWaveY;
+    pMat.uniforms.uWishStrength.value = effWaveStrength;
 
     gMat.uniforms.uTime.value = t;
     gMat.uniforms.uMorph.value = morph;
     gMat.uniforms.uSpireShape.value = spireShape;
-    gMat.uniforms.uWishWaveY.value = wishWaveY;
-    gMat.uniforms.uWishStrength.value = wishStrength;
+    gMat.uniforms.uWishWaveY.value = effWaveY;
+    gMat.uniforms.uWishStrength.value = effWaveStrength;
 
     const prismVis = smoothstep(12.25, 13.85, t) * morph;
     crystalPrisms.visible = prismVis > 0.004;
     garlandPoints.visible = prismVis > 0.004;
+    snowflakesInstanced.visible = prismVis > 0.004;
+    fallingFrostPoints.visible = prismVis > 0.004;
     if (crystalPrisms.visible) {
       prismMat.uniforms.uTime.value = t;
       prismMat.uniforms.uVis.value = prismVis;
-      prismMat.uniforms.uWishWaveY.value = wishWaveY;
-      prismMat.uniforms.uWishStrength.value = wishStrength;
+      prismMat.uniforms.uWishWaveY.value = effWaveY;
+      prismMat.uniforms.uWishStrength.value = effWaveStrength;
       garlandMat.uniforms.uTime.value = t;
       garlandMat.uniforms.uVis.value = prismVis;
-      garlandMat.uniforms.uWishWaveY.value = wishWaveY;
-      garlandMat.uniforms.uWishStrength.value = wishStrength;
+      garlandMat.uniforms.uWishWaveY.value = effWaveY;
+      garlandMat.uniforms.uWishStrength.value = effWaveStrength;
+      flakeMat.uniforms.uTime.value = t;
+      flakeMat.uniforms.uVis.value = prismVis;
+      flakeMat.uniforms.uWishWaveY.value = effWaveY;
+      flakeMat.uniforms.uWishStrength.value = effWaveStrength;
+      flakeMat.uniforms.uAudioEnergy.value = audioEnergy;
+      frostMat.uniforms.uTime.value = t;
+      frostMat.uniforms.uVis.value = prismVis;
+    }
+
+    // 终章星镜湖水波倒影神树（12.8s+ 随拉远全景轻柔浮现，绝不干扰前半段高空镜位！）
+    const reflVis = smoothstep(12.85, 14.55, t) * morph;
+    reflectionCanopy.visible = reflVis > 0.004;
+    reflectionStars.visible = reflVis > 0.004;
+    if (reflectionCanopy.visible) {
+      reflCanopyMat.uniforms.uTime.value = t;
+      reflCanopyMat.uniforms.uVis.value = reflVis;
+      reflCanopyMat.uniforms.uWishStrength.value = Math.max(wishStrength, audioEnergy * 0.25);
+      rsMat.uniforms.uTime.value = t;
+      rsMat.uniforms.uVis.value = reflVis;
+      rsMat.uniforms.uWishStrength.value = Math.max(wishStrength, audioEnergy * 0.25);
     }
   }
 
@@ -1093,6 +1536,8 @@ export function createCrystalTree({ starTex, glintTex }) {
     pMat.uniforms.uPixelRatio.value = pr;
     gMat.uniforms.uPixelRatio.value = pr;
     garlandMat.uniforms.uPixelRatio.value = pr;
+    frostMat.uniforms.uPixelRatio.value = pr;
+    rsMat.uniforms.uPixelRatio.value = pr;
   }
 
   return { group, applyPalette, update, onResize };
