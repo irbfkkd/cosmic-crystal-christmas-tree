@@ -283,30 +283,36 @@ export function createBigBangIntro({ starTex, glintTex, streakTex, nebulaTex }) 
         if (r >= 1.0) discard;
         float a = atan(p.y, p.x);
 
-        // 360° 无缝旋转星河云气（前期缓慢旋聚，2.5s 起向外璀璨星云爆散！）
-        float swirl = a - log(max(r, 0.06)) * 2.1 + uTime * 0.42;
-        vec2 suv = vec2(cos(swirl), sin(swirl)) * (1.2 + r * 2.2);
+        // 3.0 升级：纤维暗尘埃裂谷 + 电离星河丝缕（彻底打破呆板均质风车，呈现真实哈勃级原初星云坍缩！）
+        float logR = log(max(r, 0.055));
+        float swirl = a - logR * 1.95 + uTime * 0.36;
+        vec2 suv = vec2(cos(swirl), sin(swirl)) * (1.25 + r * 2.45);
         float n1 = fbm(suv);
-        float n2 = fbm(suv * 1.9 + vec2(n1 * 1.5, -n1 * 1.2));
-        float arm = pow(0.5 + 0.5 * cos(a * 2.0 - log(max(r, 0.08)) * 3.8 + n1 * 2.0 + uTime * 0.5), 2.2);
+        float n2 = fbm(suv * 2.15 + vec2(n1 * 1.85, -n1 * 1.45));
+        float n3 = fbm(vec2(cos(a - logR * 3.4 + uTime * 0.22), sin(a - logR * 3.4 + uTime * 0.22)) * (2.6 + r * 3.2));
+        // 纤细电离丝缕脊线 + 暗尘埃雕刻对比
+        float ridge = pow(clamp(1.0 - abs(n2 * 2.0 - 1.0), 0.0, 1.0), 2.8);
+        float dustCarve = smoothstep(0.24, 0.72, n3);
+        float arm = pow(0.5 + 0.5 * cos(a * 2.0 - logR * 3.2 + n1 * 2.6 + uTime * 0.44), 2.4);
+        float fineThread = pow(0.5 + 0.5 * cos(a * 3.0 - logR * 6.2 - n2 * 2.1 + uTime * 0.55), 4.5);
 
-        float radEnv = exp(-r * r * mix(4.2, 1.55, uExpand)) * smoothstep(0.98, 0.25, r);
+        float radEnv = exp(-r * r * mix(3.6, 1.45, uExpand)) * smoothstep(0.98, 0.22, r);
         float shockRing = exp(-pow((r - mix(0.18, 0.78, uExpand)) * 6.5, 2.0)) * uExpand * (0.45 + 0.55 * n2);
 
-        vec3 sapphire = vec3(0.18, 0.40, 0.96);
-        vec3 amethyst = vec3(0.62, 0.36, 0.98);
-        vec3 roseNeb = vec3(0.94, 0.44, 0.84);
-        vec3 cyanIce = vec3(0.32, 0.86, 1.0);
-        vec3 goldSpark = vec3(1.0, 0.86, 0.52);
+        vec3 sapphire = vec3(0.14, 0.36, 0.96);
+        vec3 amethyst = vec3(0.58, 0.32, 0.98);
+        vec3 roseNeb = vec3(0.96, 0.44, 0.84);
+        vec3 cyanIce = vec3(0.32, 0.88, 1.0);
+        vec3 goldSpark = vec3(1.0, 0.88, 0.56);
 
-        vec3 col = mix(sapphire, amethyst, smoothstep(0.22, 0.76, n2));
-        col = mix(col, roseNeb, pow(n2 * (1.0 - n1), 1.4) * 1.35);
-        col = mix(col, cyanIce, arm * n1 * 0.72);
-        col = mix(col, goldSpark, shockRing * 0.65 + exp(-r * r * 14.0) * 0.45);
+        vec3 col = mix(sapphire, amethyst, smoothstep(0.24, 0.76, n2));
+        col = mix(col, roseNeb, pow(ridge * (1.0 - n1), 1.3) * 1.45);
+        col += cyanIce * (ridge * 0.65 + fineThread * 0.58) * (0.45 + arm * 0.55);
+        col = mix(col, goldSpark, shockRing * 0.68 + exp(-r * r * 18.0) * 0.52);
 
-        float alpha = (radEnv * (0.34 + arm * 0.56) * n1 + shockRing * 0.50) * uOpacity;
+        float alpha = (radEnv * (0.20 + arm * 0.44 + ridge * 0.36 + fineThread * 0.24) * (0.40 + 0.60 * dustCarve) + shockRing * 0.50) * uOpacity;
         if (alpha < 0.003) discard;
-        gl_FragColor = vec4(col * (1.22 + uExpand * 0.45), clamp(alpha, 0.0, 0.92));
+        gl_FragColor = vec4(col * (1.26 + uExpand * 0.45), clamp(alpha, 0.0, 0.92));
       }
     `,
     transparent: true,
@@ -418,14 +424,14 @@ export function createBigBangIntro({ starTex, glintTex, streakTex, nebulaTex }) 
       void main() {
         if (uOpacity <= 0.004) discard;
         float crossD = abs(vUv.y - 0.5) * 2.0;
-        float core = exp(-crossD * crossD * 28.0);
-        float aura = exp(-crossD * crossD * 4.5);
-        float energy = clamp(vUv.x, 0.0, 1.0);
-        vec3 plasmaCol = mix(vec3(0.46, 0.38, 1.0), vec3(0.76, 0.88, 1.0), aura * 0.72);
+        float core = exp(-crossD * crossD * 24.0);
+        float aura = exp(-crossD * crossD * 3.4);
+        float energy = pow(clamp(vUv.x, 0.0, 1.0), 1.35);
+        vec3 plasmaCol = mix(vec3(0.48, 0.34, 1.0), vec3(0.38, 0.86, 1.0), aura * 0.72);
         vec3 col = mix(plasmaCol, vec3(1.0, 0.99, 1.0), clamp(core * 1.15, 0.0, 1.0));
-        float alpha = (core * 1.0 + aura * 0.42) * energy * uOpacity;
+        float alpha = (core * 1.0 + aura * 0.54) * energy * uOpacity;
         if (alpha < 0.004) discard;
-        gl_FragColor = vec4(col * (1.25 + core * 0.75), clamp(alpha, 0.0, 1.0));
+        gl_FragColor = vec4(col * (1.30 + core * 0.82), clamp(alpha, 0.0, 1.0));
       }
     `,
     transparent: true,

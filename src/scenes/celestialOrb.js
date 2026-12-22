@@ -12,8 +12,8 @@ import { clamp, createRNG, lerp, smoothstep } from '../timeline.js';
  */
 export function createCelestialOrb({ starTex, sunburstTex }) {
   const group = new THREE.Group();
-  // 精准定位于 y = 7.26（半径 0.48 -> 下缘 y = 6.78），让树尖 y = 6.84 优雅轻吻天球底部，绝不刺穿球心！
-  group.position.set(0, 7.26, 0);
+  // 3.0 精调定位于 y = 7.31（半径 0.48 -> 下缘 y = 6.83），与树尖 y = 6.84 毫米级完美吻合，彻底杜绝穿入球壁！
+  group.position.set(0, 7.31, 0);
 
   const rand = createRNG(20261211);
   const scale = CONFIG.particleScale;
@@ -138,23 +138,29 @@ export function createCelestialOrb({ starTex, sunburstTex }) {
         float upperCyan = exp(-upperCyanPos * upperCyanPos * 4.6) * (0.35 + 0.65 * n1);
         col += electricCyan * upperCyan * 0.88;
 
-        // 下左方紧致暖桃金白星系核心（细腻羽化，衬托四周深空星辰）
-        float coreDist = length(vLocalPos.xy - vec2(-0.15, -0.14));
-        float coreGlow = exp(-coreDist * coreDist * 9.8) * pow(ndotv, 0.62);
-        float coreHot = exp(-coreDist * coreDist * 30.0) * ndotv;
-        col = mix(col, peachCore, clamp(coreGlow * 0.84, 0.0, 0.88));
-        col += vec3(1.0, 0.95, 0.88) * coreHot * 0.46;
+        // 3.0 升级：紧致雕琢的韦伯级棒旋星系黄金玫瑰核 + 细腻暗尘埃衬托（彻底告别过曝大片白块，保留 90% 深邃宝蓝星海！）
+        float coreDist = length(vLocalPos.xy - vec2(-0.14, -0.06));
+        float barShape = exp(-(pow((vLocalPos.x + 0.14) * 5.2, 2.0) + pow((vLocalPos.y + 0.06) * 9.5, 2.0)));
+        float dustCarve = smoothstep(0.26, 0.72, fbm(swirled * 2.8 + vec3(1.2, -0.8, 0.4)));
+        float coreGlow = exp(-coreDist * coreDist * 18.5) * pow(ndotv, 0.65) * (0.65 + 0.35 * dustCarve);
+        float coreHot = (exp(-coreDist * coreDist * 58.0) + barShape * 0.38) * ndotv;
+        col = mix(col, peachCore, clamp(coreGlow * 0.78, 0.0, 0.80));
+        col += vec3(1.0, 0.94, 0.84) * coreHot * 0.42;
 
         // 球内三层 3D 视差闪烁微型星海（远/中/近不同视差深度！）
         float starsDeep = innerStarLayer(vLocalPos - V * 0.62 + vec3(t * 0.05, 0.0, 0.0), 10.5, uTime * 0.85);
         float starsMid = innerStarLayer(vLocalPos - V * 0.38 - vec3(0.0, t * 0.06, 0.0), 16.0, uTime * 1.1);
         float starsNear = innerStarLayer(vLocalPos - V * 0.16 + vec3(-t * 0.04, t * 0.04, 0.0), 23.0, uTime * 1.35);
-        vec3 starSparkle = vec3(0.95, 0.98, 1.0) * (starsDeep * 1.45 + starsMid * 1.25 + starsNear * 0.95) * pow(ndotv, 0.45);
+        vec3 starSparkle = vec3(0.95, 0.98, 1.0) * (starsDeep * 1.65 + starsMid * 1.45 + starsNear * 1.15) * pow(ndotv, 0.42);
         col += starSparkle;
 
-        // 全景模式下仅在最底部与树尖接吻处点亮微巧钻石光核，完整保留 86% 球体深空星云质感！
-        float bottomKiss = smoothstep(-0.32, -0.96, vLocalPos.y) * uWideMode;
-        col = mix(col, vec3(1.0, 0.97, 0.92), bottomKiss * 0.70);
+        // 水晶球玻璃上缘焦散折射亮弧（博物馆级手工水晶球质感！）
+        float causticArc = exp(-pow((vLocalPos.y - 0.52) * 5.0, 2.0)) * exp(-pow((vLocalPos.x - 0.22) * 3.4, 2.0)) * (1.0 - ndotv) * 1.6;
+        col += vec3(0.82, 0.94, 1.0) * causticArc * 0.42;
+
+        // 全景模式下仅在最底部与树尖接吻处点亮微巧钻石光核，完整保留 90% 球体深空宝蓝星云质感！
+        float bottomKiss = smoothstep(-0.56, -0.98, vLocalPos.y) * uWideMode;
+        col = mix(col, vec3(1.0, 0.97, 0.92), bottomKiss * 0.52);
 
         // 极清透水晶玻璃色散细边（带极轻微虹彩折射！）+ 许愿落球超新星脉动
         float rimLine = pow(1.0 - ndotv, 4.4);
@@ -343,14 +349,22 @@ export function createCelestialOrb({ starTex, sunburstTex }) {
         if (uOpacity <= 0.004) discard;
         float r = length(vPos.xy);
         float a = atan(vPos.y, vPos.x);
-        float innerMist = exp(-pow((r - 0.54) / 0.08, 2.0)) * 0.42;
-        float laceRing = exp(-pow((r - 0.65 - 0.016 * sin(a * 4.0 + 0.6)) / 0.036, 2.0)) * 0.88;
-        float wisp = 0.60 + 0.40 * sin(a * 7.0 - uTime * 1.4 + r * 14.0);
-        // 清冽晶莹的冰蓝紫-钻白霜晕（告别浑浊灰黄外圈！）
-        vec3 col = mix(vec3(0.58, 0.74, 1.0), vec3(0.88, 0.84, 1.0), 0.5 + 0.5 * cos(a * 2.0 - 0.5));
-        float alpha = (innerMist + laceRing) * wisp * uOpacity * 0.26;
+        // 3.0 升级：多频丝缕涡旋蕾丝星云环（告别 10:65 呆板灰白甜甜圈，呈现正在坍缩凝聚的璀璨星系胚胎！）
+        float spiral1 = sin(a * 5.0 - uTime * 1.8 + r * 22.0);
+        float spiral2 = cos(a * 9.0 + uTime * 1.2 - r * 30.0);
+        float waveR1 = 0.59 + 0.026 * sin(a * 3.0 - uTime * 0.9) + 0.014 * spiral1;
+        float waveR2 = 0.69 + 0.022 * cos(a * 4.0 + uTime * 0.7) - 0.012 * spiral2;
+        float filamentA = exp(-pow((r - waveR1) / 0.026, 2.0)) * (0.55 + 0.45 * spiral1);
+        float filamentB = exp(-pow((r - waveR2) / 0.032, 2.0)) * (0.50 + 0.50 * spiral2);
+        float innerMist = exp(-pow((r - 0.53) / 0.055, 2.0)) * (0.28 + 0.22 * spiral1);
+        vec3 colA = vec3(0.42, 0.78, 1.0);
+        vec3 colB = vec3(0.84, 0.66, 1.0);
+        vec3 colGold = vec3(1.0, 0.90, 0.68);
+        vec3 col = mix(colA, colB, 0.5 + 0.5 * cos(a * 2.0 - uTime * 0.5));
+        col = mix(col, colGold, clamp(pow(max(0.0, spiral1 * spiral2), 1.5) * 0.75, 0.0, 0.75));
+        float alpha = (innerMist + filamentA * 0.95 + filamentB * 0.72) * uOpacity * 0.24;
         if (alpha < 0.003) discard;
-        gl_FragColor = vec4(col * 1.15, alpha);
+        gl_FragColor = vec4(col * 1.24, alpha);
       }
     `,
     transparent: true,
@@ -521,9 +535,10 @@ export function createCelestialOrb({ starTex, sunburstTex }) {
     raysMatB.rotation = -t * 0.048 + 0.35;
     raysMatB.opacity = clamp(burstSurge * 0.78 + wideMode * 0.52 + wishImpact * 0.45, 0.0, 0.95);
 
-    // 紧收在球底与树尖接吻处（y = -0.45），近景推近时保留 90% 剔透深空星云与双星环！
-    baseFlare.scale.setScalar(lerp(0.28, 0.62, wideMode) + burstSurge * 0.70 + wishImpact * 0.58);
-    baseFlareMat.opacity = clamp(orbBodyVis * 0.16 + burstSurge * 0.82 + wideMode * 0.72 + wishImpact * 0.42, 0.0, 1.0);
+    // 紧收在球底与树尖接吻处（y = -0.47），在 12:15 神光爆发和 15:80 全景下均完整保留深空蓝紫天球晶莹质感！
+    baseFlare.position.set(0, -0.47, 0.14);
+    baseFlare.scale.setScalar(lerp(0.22, 0.44, wideMode) + burstSurge * 0.44 + wishImpact * 0.48);
+    baseFlareMat.opacity = clamp(orbBodyVis * 0.12 + burstSurge * 0.68 + wideMode * 0.48 + wishImpact * 0.40, 0.0, 0.88);
 
     // 终章专属双层钻晶星仪微环（13.2s+ 优雅显现，许愿撞击时同步流光增亮！）
     const ringVis = smoothstep(13.25, 14.75, t);

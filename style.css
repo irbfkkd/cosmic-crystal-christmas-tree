@@ -535,7 +535,7 @@ body.is-clean .clean-float-bar:hover {
 }
 
 body.is-dock-hidden:not(.is-clean) .show-dock-btn.is-visible {
-  opacity: 0.34;
+  opacity: 0.56;
   pointer-events: auto;
   transform: translateY(0);
 }

@@ -198,54 +198,67 @@ export function createLightRibbons({ starTex, glintTex, streakTex, sunburstTex }
   ribbonSparks.frustumCulled = false;
   group.add(ribbonSparks);
 
-  // ===== 2. 00:04.4 ~ 00:06.4 专属「贯穿树心的电影斜掠极光棱镜光刃 + 柔和太阳星爆核」（1:1 复刻 step_49_shot_1 & step_29_shot_1！） =====
+  // ===== 2. 3.0 升级：00:08.15 ~ 00:10.65「自定义 GLSL 高定光学棱镜极光斜光刃」（锐利纤芯+光谱色散羽翼，彻底告别树底糊白雾！） =====
   const flareGroup = new THREE.Group();
   group.add(flareGroup);
 
-  const diagBeamMat = new THREE.SpriteMaterial({
-    map: streakTex,
-    color: new THREE.Color('#fff9e6'),
+  const slashGeo = new THREE.PlaneGeometry(10.5, 2.4);
+  const slashMat = new THREE.ShaderMaterial({
+    uniforms: {
+      uTime: { value: 0 },
+      uOpacity: { value: 0 },
+      uWarmCol: { value: new THREE.Color('#fde68a') },
+      uCoolCol: { value: new THREE.Color('#38bdf8') },
+    },
+    vertexShader: /* glsl */ `
+      varying vec2 vUv;
+      void main() {
+        vUv = uv;
+        gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0);
+      }
+    `,
+    fragmentShader: /* glsl */ `
+      uniform float uTime;
+      uniform float uOpacity;
+      uniform vec3 uWarmCol;
+      uniform vec3 uCoolCol;
+      varying vec2 vUv;
+      void main() {
+        if (uOpacity <= 0.004) discard;
+        vec2 p = (vUv - 0.5) * 2.0;
+        // 细微弧度 + 左右极致指数羽化，绝不切出硬边或糊成白块！
+        float arch = p.y - p.x * p.x * 0.06;
+        float xEnv = exp(-p.x * p.x * 2.1) * smoothstep(1.0, 0.72, abs(p.x));
+        float shimmer = 0.82 + 0.18 * sin(p.x * 16.0 - uTime * 5.0);
+
+        // 纤细钻白光刃主芯 + 上方冰青棱镜色散 + 下方紫罗兰玫瑰色散（高定电影变形镜头光学质感！）
+        float coreBlade = exp(-arch * arch * 360.0) * 0.94;
+        float warmSheen = exp(-pow((arch - 0.03) * 26.0, 2.0)) * 0.36;
+        float cyanFringe = exp(-pow((arch + 0.10) * 14.0, 2.0)) * 0.58;
+        float violetFringe = exp(-pow((arch + 0.22) * 8.5, 2.0)) * 0.48;
+
+        vec3 col =
+          vec3(1.0, 0.99, 0.97) * coreBlade +
+          uWarmCol * warmSheen +
+          uCoolCol * cyanFringe +
+          vec3(0.76, 0.46, 1.0) * violetFringe;
+
+        float alpha = (coreBlade * 0.84 + warmSheen * 0.85 + cyanFringe * 0.74 + violetFringe * 0.62) * xEnv * shimmer * uOpacity;
+        if (alpha < 0.003) discard;
+        gl_FragColor = vec4(col * 1.06, clamp(alpha, 0.0, 0.90));
+      }
+    `,
     transparent: true,
-    opacity: 0,
     blending: THREE.AdditiveBlending,
     depthWrite: false,
+    side: THREE.DoubleSide,
   });
-  const diagBeam = new THREE.Sprite(diagBeamMat);
-  diagBeam.scale.set(9.8, 1.25, 1);
-  diagBeamMat.rotation = 0.30;
-  flareGroup.add(diagBeam);
+  const prismSlashMesh = new THREE.Mesh(slashGeo, slashMat);
+  prismSlashMesh.rotation.z = 0.28;
+  prismSlashMesh.renderOrder = 6;
+  flareGroup.add(prismSlashMesh);
 
-  // 蓝青极光棱镜光层（贴合在白金主光刃下方）
-  const cyanBeamMat = new THREE.SpriteMaterial({
-    map: streakTex,
-    color: new THREE.Color('#38bdf8'),
-    transparent: true,
-    opacity: 0,
-    blending: THREE.AdditiveBlending,
-    depthWrite: false,
-  });
-  const cyanBeam = new THREE.Sprite(cyanBeamMat);
-  cyanBeam.position.set(0.08, -0.14, -0.04);
-  cyanBeam.scale.set(8.6, 1.75, 1);
-  cyanBeamMat.rotation = 0.30;
-  flareGroup.add(cyanBeam);
-
-  // 薰衣草紫红霓光伴层（还原 step_49_shot_1 & step_29_shot_1 底部极光紫红波光！）
-  const violetBeamMat = new THREE.SpriteMaterial({
-    map: streakTex,
-    color: new THREE.Color('#c084fc'),
-    transparent: true,
-    opacity: 0,
-    blending: THREE.AdditiveBlending,
-    depthWrite: false,
-  });
-  const violetBeam = new THREE.Sprite(violetBeamMat);
-  violetBeam.position.set(-0.22, -0.24, -0.06);
-  violetBeam.scale.set(8.2, 2.25, 1);
-  violetBeamMat.rotation = 0.33;
-  flareGroup.add(violetBeam);
-
-  // 柔和的中心太阳星爆光核（改用 sunburst + starTex，彻底告别右侧僵硬垂直细长激光十字！）
+  // 克制精致的中心太阳星爆光核（与棱镜光刃精确交汇，绝不过曝吞噬树冠！）
   const burstRaysMat = new THREE.SpriteMaterial({
     map: sunburstTex,
     color: new THREE.Color('#fff7d6'),
@@ -255,7 +268,7 @@ export function createLightRibbons({ starTex, glintTex, streakTex, sunburstTex }
     depthWrite: false,
   });
   const burstRays = new THREE.Sprite(burstRaysMat);
-  burstRays.position.set(-0.28, -0.05, 0.08);
+  burstRays.position.set(-0.24, -0.04, 0.08);
   flareGroup.add(burstRays);
 
   const burstGlowMat = new THREE.SpriteMaterial({
@@ -267,7 +280,7 @@ export function createLightRibbons({ starTex, glintTex, streakTex, sunburstTex }
     depthWrite: false,
   });
   const burstGlow = new THREE.Sprite(burstGlowMat);
-  burstGlow.position.set(-0.28, -0.05, 0.10);
+  burstGlow.position.set(-0.24, -0.04, 0.10);
   flareGroup.add(burstGlow);
 
   // 树顶特写（00:07.3 & 00:11.4）斜绕树尖金带上的精致小巧钻星节点（精准落在树尖流金光带上！）
@@ -307,6 +320,8 @@ export function createLightRibbons({ starTex, glintTex, streakTex, sunburstTex }
     subWovenMat.uniforms.uWarmCol.value.copy(palette.ribbonWarm);
     subWovenMat.uniforms.uCoolCol.value.copy(palette.ribbonCool);
     sparkMat.uniforms.uSparkCol.value.copy(palette.ribbonWarm);
+    slashMat.uniforms.uWarmCol.value.copy(palette.ribbonWarm);
+    slashMat.uniforms.uCoolCol.value.copy(palette.canopyEdge);
   }
 
   function update(t, morph, wishWaveY = 9.0, wishStrength = 0.0) {
@@ -338,25 +353,22 @@ export function createLightRibbons({ starTex, glintTex, streakTex, sunburstTex }
       sparkMat.uniforms.uOpacity.value = wovenVis * (1.0 + wishStrength * 0.35);
     }
 
-    // 00:08.15 ~ 00:10.65 世界坐标正对镜头的斜掠白金-蓝紫极光光刃（精准对应 step_77_shot_9~11 & step_83_shot_1！）
+    // 00:08.15 ~ 00:10.65 世界坐标正对镜头的 GLSL 光学棱镜斜掠极光刃（纤芯锐利、色散通透、绝不糊白！）
     const slashVis = smoothstep(8.15, 8.85, t) * (1.0 - smoothstep(10.05, 10.65, t));
     flareGroup.visible = slashVis > 0.005;
     if (flareGroup.visible) {
       const p = smoothstep(8.15, 10.25, t);
-      flareGroup.position.set(lerp(-0.26, -0.10, p), lerp(1.22, 2.24, p), 1.68);
-      diagBeam.scale.set(lerp(6.8, 8.8, p), lerp(0.82, 1.08, p), 1);
-      cyanBeam.scale.set(lerp(6.4, 7.8, p), lerp(1.35, 1.55, p), 1);
-      violetBeam.scale.set(lerp(6.2, 7.4, p), lerp(1.65, 1.85, p), 1);
+      flareGroup.position.set(lerp(-0.24, -0.08, p), lerp(1.36, 2.28, p), 1.72);
+      prismSlashMesh.scale.set(lerp(0.84, 1.06, p), lerp(0.82, 1.04, p), 1);
 
-      const intensity = lerp(0.68, 0.95, p) * slashVis;
-      diagBeamMat.opacity = intensity;
-      cyanBeamMat.opacity = intensity * lerp(0.76, 0.48, p);
-      violetBeamMat.opacity = intensity * lerp(0.68, 0.52, p);
-      burstRaysMat.opacity = intensity * 0.62;
+      const intensity = lerp(0.72, 0.92, p) * slashVis;
+      slashMat.uniforms.uTime.value = t;
+      slashMat.uniforms.uOpacity.value = intensity;
+      burstRaysMat.opacity = intensity * 0.44;
       burstRaysMat.rotation = t * 0.12;
-      burstRays.scale.setScalar(lerp(1.45, 1.85, p) + Math.sin(t * 7.0) * 0.12);
-      burstGlowMat.opacity = intensity * 0.72;
-      burstGlow.scale.setScalar(lerp(0.85, 1.12, p) + Math.sin(t * 7.0) * 0.08);
+      burstRays.scale.setScalar(lerp(1.18, 1.52, p) + Math.sin(t * 7.0) * 0.09);
+      burstGlowMat.opacity = intensity * 0.56;
+      burstGlow.scale.setScalar(lerp(0.62, 0.84, p) + Math.sin(t * 7.0) * 0.06);
     }
 
     // 00:10.4 ~ 00:12.3 巨球特写期树尖斜绕金带的高光与钻星节点（step_83_shot_2~5）

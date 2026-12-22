@@ -101,28 +101,30 @@ export function createGalacticVortex({ starTex, glintTex, streakTex, nebulaTex }
         float worldR = r * 6.8;
         float ang = atan(p.y, p.x);
 
-        // 克制精致的树底晶钻星光核与镜面星河波光（告别过曝白饼！）
-        float core = exp(-r * r * 68.0) * 0.72;
-        float gold = exp(-r * r * 18.0) * 0.30;
-        float mirrorSheen = exp(-r * r * 5.2) * (0.08 + 0.05 * sin(ang * 12.0 - uTime * 0.8 + worldR * 4.0));
+        // 3.0 升级：克制精致的树底晶钻星光核 + 流动星镜焦散波光（彻底去过曝死白，清晰透出脚下神圣星盘！）
+        float core = exp(-r * r * 110.0) * 0.56;
+        float gold = exp(-r * r * 24.0) * 0.24;
+        float caustic = pow(0.5 + 0.5 * sin(ang * 14.0 - uTime * 0.95 + worldR * 5.2), 3.0) *
+                        pow(0.5 + 0.5 * cos(ang * 9.0 + uTime * 0.65 - worldR * 3.4), 2.0);
+        float mirrorSheen = exp(-r * r * 4.8) * (0.06 + 0.14 * caustic);
 
-        // 2.0 升级：终章缓缓浮现的极细双层精密天文星盘环与 12 宫星辰刻度（流金微光，许愿波掠过时骤然点亮！）
+        // 终章缓缓浮现的双层精密天文星盘环与 12 宫星辰刻度（流金微光，许愿波掠过时骤然点亮！）
         float rot1 = ang - uTime * 0.065;
         float rot2 = ang + uTime * 0.048;
-        float ringA = exp(-pow((worldR - 3.05) * 32.0, 2.0)) * (0.55 + 0.45 * sin(rot1 * 6.0));
-        float ringB = exp(-pow((worldR - 4.65) * 28.0, 2.0)) * (0.50 + 0.50 * cos(rot2 * 4.0));
-        float ringC = exp(-pow((worldR - 5.55) * 36.0, 2.0)) * 0.55;
+        float ringA = exp(-pow((worldR - 2.65) * 34.0, 2.0)) * (0.58 + 0.42 * sin(rot1 * 6.0));
+        float ringB = exp(-pow((worldR - 4.55) * 30.0, 2.0)) * (0.55 + 0.45 * cos(rot2 * 4.0));
+        float ringC = exp(-pow((worldR - 5.55) * 38.0, 2.0)) * 0.62;
 
         // 精致星盘径向刻度线（夹在两圈星环之间）
-        float tickZone = smoothstep(4.52, 4.62, worldR) * (1.0 - smoothstep(4.84, 4.94, worldR));
-        float fineTicks = pow(0.5 + 0.5 * cos(rot2 * 48.0), 16.0) * tickZone * 0.65;
-        float majorTicks = pow(0.5 + 0.5 * cos(rot1 * 12.0), 28.0) * smoothstep(2.90, 3.02, worldR) * (1.0 - smoothstep(3.38, 3.50, worldR)) * 0.90;
+        float tickZone = smoothstep(4.42, 4.52, worldR) * (1.0 - smoothstep(4.78, 4.88, worldR));
+        float fineTicks = pow(0.5 + 0.5 * cos(rot2 * 48.0), 16.0) * tickZone * 0.72;
+        float majorTicks = pow(0.5 + 0.5 * cos(rot1 * 12.0), 28.0) * smoothstep(2.50, 2.62, worldR) * (1.0 - smoothstep(3.05, 3.18, worldR)) * 0.95;
 
         // 12 颗星仪节点微光星
         float pipAngle = fract((rot1 / 6.2831853) * 12.0 + 0.5) - 0.5;
-        float pip = exp(-(pipAngle * pipAngle * 220.0 + pow((worldR - 4.65) * 8.5, 2.0))) * 0.85;
+        float pip = exp(-(pipAngle * pipAngle * 220.0 + pow((worldR - 4.55) * 8.5, 2.0))) * 0.95;
 
-        float astrolabe = (ringA + ringB + ringC + fineTicks + majorTicks + pip) * uFinaleVis * (0.24 + uRippleStrength * 0.58);
+        float astrolabe = (ringA + ringB + ringC + fineTicks + majorTicks + pip) * uFinaleVis * (0.36 + uRippleStrength * 0.60);
 
         // 许愿落入天球后从树底扩散的双层宇宙引力波涟漪光环！
         float rip1 = exp(-pow((worldR - uRippleR) * 2.1, 2.0));
@@ -220,8 +222,11 @@ export function createGalacticVortex({ starTex, glintTex, streakTex, nebulaTex }
         // 旋臂内高亮恒星诞生云结（湛蓝青与暖金微光）
         float starNursery = pow(armMain * n2, 3.4) * 0.85;
 
-        // 00:06.4 俯瞰双环时内环内部 r < 2.02 深黑澄澈，凸显钻白尖塔与流金双环
-        float innerMask = mix(smoothstep(0.32, 1.35, r), smoothstep(2.12, 2.75, r), uEyeHole);
+        // 00:06.4 俯瞰双环时内环内部深邃引力星门微光 + 向心牵引细丝（告别单调死黑椭圆，极具神圣宇宙纵深！）
+        float innerMask = mix(smoothstep(0.32, 1.35, r), smoothstep(2.10, 2.75, r), uEyeHole);
+        float eyePortal = uEyeHole * (1.0 - smoothstep(1.45, 2.12, r)) * smoothstep(0.18, 0.72, r);
+        float portalSpiral = pow(0.5 + 0.5 * cos(angle * 4.0 - logR * 8.5 + uTime * 0.85 + n1 * 2.2), 4.0);
+        float portalGlow = eyePortal * (0.09 + 0.22 * portalSpiral * n2) * smoothstep(0.24, 1.35, r);
         float outerMask = 1.0 - smoothstep(5.2, 10.5, r);
         float coreWarmth = exp(-r * r * 0.14) * (1.0 - uEyeHole);
 
@@ -232,11 +237,11 @@ export function createGalacticVortex({ starTex, glintTex, streakTex, nebulaTex }
         vec3 warmCore = vec3(1.0, 0.84, 0.54);
 
         vec3 col = mix(royalSapphire, cosmicViolet, smoothstep(0.18, 0.78, n2));
-        col = mix(col, cyanRiver, clamp(starNursery * 1.4 + pow(armMain, 4.0) * 0.42, 0.0, 0.88));
+        col = mix(col, cyanRiver, clamp(starNursery * 1.4 + pow(armMain, 4.0) * 0.42 + portalSpiral * eyePortal * 0.65, 0.0, 0.88));
         col = mix(col, silverWisp, clamp(silkEdge * 1.4, 0.0, 0.85));
         col = mix(col, warmCore, clamp(coreWarmth * 0.72, 0.0, 0.78));
 
-        float alpha = (nebula * 0.44 + silkEdge * 0.34 + starNursery * 0.24) * innerMask * outerMask * uOpacity;
+        float alpha = ((nebula * 0.44 + silkEdge * 0.34 + starNursery * 0.24) * innerMask * outerMask + portalGlow) * uOpacity;
         if (alpha < 0.003) discard;
         gl_FragColor = vec4(col * 1.15, clamp(alpha, 0.0, 0.68));
       }
@@ -869,14 +874,15 @@ export function createGalacticVortex({ starTex, glintTex, streakTex, nebulaTex }
         vec2 dir = dist > 0.002 ? radial / dist : vec2(0.0, -1.0);
         vec2 perp = vec2(-dir.y, dir.x);
 
-        float sz = aMeta.x / max(clipC.w * 0.22, 0.45);
-        float len = sz * (1.8 + dist * 6.8);
-        float wid = sz * 0.85;
+        // 3.0 升级：超锐利光纤激光星轨（彻底告别粗胖彩色米粒椭圆，还原星际穿越级超光速星海！）
+        float sz = aMeta.x / max(clipC.w * 0.24, 0.48);
+        float len = sz * (2.6 + dist * 11.4);
+        float wid = sz * 0.26;
         vec2 off = dir * (position.x * len) + perp * (position.y * wid);
         off.x /= uAspect;
 
         gl_Position = vec4(clipC.xy + off * clipC.w, clipC.z, clipC.w);
-        vAlpha = uWarpOpacity * smoothstep(0.04, 0.32, dist) * 0.92;
+        vAlpha = uWarpOpacity * smoothstep(0.05, 0.30, dist) * 0.94;
       }
     `,
     fragmentShader: /* glsl */ `
@@ -886,9 +892,15 @@ export function createGalacticVortex({ starTex, glintTex, streakTex, nebulaTex }
       varying float vAlpha;
       void main() {
         if (vAlpha <= 0.004) discard;
-        vec4 tex = texture2D(uMap, vUv);
-        if (tex.a < 0.015) discard;
-        gl_FragColor = vec4(vColor * 1.32, tex.a * vAlpha);
+        vec2 p = (vUv - 0.5) * 2.0;
+        // 纤细光速丝核 + 彩色光学外晕 + 首尾柔化针尖
+        float along = exp(-p.x * p.x * 2.8) * smoothstep(1.0, 0.55, abs(p.x));
+        float core = exp(-p.y * p.y * 28.0);
+        float halo = exp(-p.y * p.y * 5.2);
+        float a = (core * 0.92 + halo * 0.42) * along * vAlpha;
+        if (a < 0.004) discard;
+        vec3 col = mix(vColor * 1.25, vec3(1.0, 0.99, 1.0), clamp(core * 0.78, 0.0, 0.92));
+        gl_FragColor = vec4(col * 1.28, clamp(a, 0.0, 0.98));
       }
     `,
     transparent: true,
@@ -997,27 +1009,28 @@ export function createGalacticVortex({ starTex, glintTex, streakTex, nebulaTex }
     const pullUpWin = smoothstep(6.55, 7.10, t) * (1.0 - smoothstep(7.45, 8.10, t));
     const pulse = 0.94 + 0.06 * Math.sin(t * 4.0);
 
-    // 1. 中心太阳耀斑 & 赤道光幕 & 宝蓝地平线雾
+    // 1. 中心太阳耀斑 & 赤道光幕 & 宝蓝地平线雾（终章克制收敛树底耀斑，让神圣天文星盘与镜面焦散清晰通透！）
+    const finaleVis = smoothstep(12.6, 14.35, t);
     const coreDip = 1.0 - eyeDarkWin * 0.94;
-    const coreS = lerp(2.15, 1.55, morph) * pulse * lerp(0.10, 1.0, coreDip);
+    const coreS = lerp(lerp(2.15, 1.32, morph), 0.92, finaleVis) * pulse * lerp(0.10, 1.0, coreDip);
     coreStar.scale.set(coreS, coreS, 1);
-    coreStarMat.opacity = lerp(0.95, 0.72, morph) * coreDip * galReveal;
+    coreStarMat.opacity = lerp(lerp(0.95, 0.56, morph), 0.36, finaleVis) * coreDip * galReveal;
 
-    const haloS = lerp(4.8, 3.6, morph) * pulse * lerp(0.10, 1.0, coreDip);
-    coreGoldHalo.scale.set(haloS, haloS * 0.45, 1);
-    coreGoldHaloMat.opacity = lerp(0.68, 0.48, morph) * coreDip * galReveal;
+    const haloS = lerp(lerp(4.8, 3.1, morph), 2.35, finaleVis) * pulse * lerp(0.10, 1.0, coreDip);
+    coreGoldHalo.scale.set(haloS, haloS * 0.42, 1);
+    coreGoldHaloMat.opacity = lerp(lerp(0.68, 0.34, morph), 0.22, finaleVis) * coreDip * galReveal;
 
     basePoolMat.uniforms.uTime.value = t;
-    basePoolMat.uniforms.uOpacity.value = morph * 0.82 * galReveal;
-    basePoolMat.uniforms.uFinaleVis.value = smoothstep(12.6, 14.35, t);
+    basePoolMat.uniforms.uOpacity.value = morph * 0.88 * galReveal;
+    basePoolMat.uniforms.uFinaleVis.value = finaleVis;
     basePoolMat.uniforms.uRippleR.value = rippleR;
     basePoolMat.uniforms.uRippleStrength.value = rippleStrength;
 
-    const beamVis = (horizonWin + tiltWin * 0.95) * (1.0 - overheadWindow * 0.98) * galReveal;
+    const beamVis = (horizonWin + tiltWin * 0.78) * (1.0 - overheadWindow * 0.98) * galReveal;
     equatorialBeam.visible = beamVis > 0.005;
-    equatorialBeam.scale.set(18.5, lerp(1.15, 0.85, horizonWin), 1);
+    equatorialBeam.scale.set(17.5, lerp(1.10, 0.72, horizonWin), 1);
     beamMat.rotation = -cameraRoll;
-    beamMat.opacity = clamp(beamVis * 0.94, 0.0, 0.96);
+    beamMat.opacity = clamp(beamVis * 0.86, 0.0, 0.92);
 
     const hGlowVis = horizonWin * galReveal;
     horizonGlow.visible = hGlowVis > 0.01;
@@ -1075,15 +1088,15 @@ export function createGalacticVortex({ starTex, glintTex, streakTex, nebulaTex }
       horizonUpperRing.material.uniforms.uOpacity.value = horizonWin * 0.30;
     }
 
-    // 00:04.7 ~ 00:05.4 镜头初抬时划过左上夜空的高轨弧（step_77_shot_2）
-    const arcWin = smoothstep(4.55, 4.95, t) * (1.0 - smoothstep(5.25, 5.65, t));
+    // 00:04.55 ~ 00:05.28 镜头初抬时划过左上夜空的高轨弧（于 5.30s 前利落退场，杜绝 5.55s 右上孤立细线！）
+    const arcWin = smoothstep(4.50, 4.82, t) * (1.0 - smoothstep(5.05, 5.32, t));
     highSkyArc.visible = arcWin > 0.005;
     if (highSkyArc.visible) {
       highSkyArc.material.uniforms.uTime.value = t;
-      highSkyArc.material.uniforms.uOpacity.value = arcWin * 0.52;
+      highSkyArc.material.uniforms.uOpacity.value = arcWin * 0.50;
     }
 
-    // 4. 00:06.1 ~ 00:07.36 漩涡之眼中心冰晶尖塔（7.36s 前利落溶入拉丝漏斗，杜绝 7.56s 顶部残留细针！）
+    // 4. 00:06.1 ~ 00:07.36 漩涡之眼中心冰晶尖塔（更修长剔透更具神圣仪式感，7.36s 前利落溶入拉丝漏斗！）
     const spireVis = smoothstep(5.95, 6.38, t) * (1.0 - smoothstep(6.92, 7.36, t));
     emergingSpire.visible = spireVis > 0.005;
     spireFlare.visible = spireVis > 0.005;
@@ -1092,12 +1105,12 @@ export function createGalacticVortex({ starTex, glintTex, streakTex, nebulaTex }
       spireMat.uniforms.uTime.value = t;
       spireMat.uniforms.uOpacity.value = spireVis;
       const pullP = smoothstep(6.55, 7.65, t);
-      const sx = lerp(0.85, 3.6, pullP);
-      const sy = lerp(0.95, 3.1, pullP);
+      const sx = lerp(1.16, 3.6, pullP);
+      const sy = lerp(1.36, 3.1, pullP);
       emergingSpire.scale.set(sx, sy, sx);
       emergingSpire.rotation.y = t * 0.65;
-      spireFlare.scale.setScalar(lerp(1.35, 2.2, pullP));
-      spireFlareMat.opacity = spireVis * 0.92;
+      spireFlare.scale.setScalar(lerp(1.65, 2.35, pullP));
+      spireFlareMat.opacity = spireVis * 0.95;
     }
     if (pullLensFlare.visible) {
       pullLensFlare.scale.set(lerp(5.5, 9.5, pullUpWin), 0.45, 1);

@@ -660,10 +660,10 @@ function sampleCamera(sceneT, clockT, dt) {
   }
 
   if (holdWeight > 0.001) {
-    // 若在定格全景树时用滚轮拉近，焦点智能平滑上移至树顶星云天球 (y=7.18)！
+    // 若在定格全景树时用滚轮拉近，焦点智能平滑上移至树顶星云天球 (y=7.24)！
     const orbFocusMix =
       frozenChapterT === null ? smoothstep(0.62, 0.28, orbit.zoom) : 0.0;
-    const baseLookY = lerp(tmpLookAt.y, 7.18, orbFocusMix);
+    const baseLookY = lerp(tmpLookAt.y, 7.24, orbFocusMix);
     tmpLookAt.set(0, baseLookY, 0);
 
     // 将样条终点向量转换为球坐标，再叠加 360° 轨道旋转与缩放

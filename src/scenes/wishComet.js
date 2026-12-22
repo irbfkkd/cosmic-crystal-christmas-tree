@@ -13,7 +13,7 @@ import { clamp, lerp } from '../timeline.js';
  */
 export function createWishComet({ starTex, glintTex, streakTex }) {
   const group = new THREE.Group();
-  const ORB_TARGET = new THREE.Vector3(0, 7.26, 0);
+  const ORB_TARGET = new THREE.Vector3(0, 7.31, 0);
 
   const tintColor = new THREE.Color('#fde68a');
   const wishCount = { value: 0 };

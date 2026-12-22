@@ -13,45 +13,140 @@ export function createCosmosBackdrop({ starTex, glintTex, nebulaTex }) {
   const rand = createRNG(20261201);
   const scale = CONFIG.particleScale;
 
+  // ===== 0. 3.0 升级：韦伯望远镜级 360° 全天球程序化深空星云穹顶（彻底告别模糊褐黄大雾块，呈现暗尘埃裂谷与电离丝缕脊线！） =====
+  const domeGeo = new THREE.SphereGeometry(68, 48, 32);
+  const domeMat = new THREE.ShaderMaterial({
+    uniforms: {
+      uTime: { value: 0 },
+      uVis: { value: 0 },
+      uIntroBoost: { value: 0 },
+      uColA: { value: new THREE.Color('#2563eb') },
+      uColB: { value: new THREE.Color('#6d4aff') },
+      uColEdge: { value: new THREE.Color('#38bdf8') },
+      uColWarm: { value: new THREE.Color('#fde68a') },
+    },
+    vertexShader: /* glsl */ `
+      varying vec3 vDir;
+      void main() {
+        vDir = normalize(position);
+        gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0);
+      }
+    `,
+    fragmentShader: /* glsl */ `
+      uniform float uTime;
+      uniform float uVis;
+      uniform float uIntroBoost;
+      uniform vec3 uColA;
+      uniform vec3 uColB;
+      uniform vec3 uColEdge;
+      uniform vec3 uColWarm;
+      varying vec3 vDir;
+
+      float hash3(vec3 p) {
+        p = fract(p * 0.3183099 + 0.1);
+        p *= 17.0;
+        return fract(p.x * p.y * p.z * (p.x + p.y + p.z));
+      }
+      float noise3(vec3 x) {
+        vec3 i = floor(x);
+        vec3 f = fract(x);
+        f = f * f * (3.0 - 2.0 * f);
+        return mix(
+          mix(mix(hash3(i + vec3(0,0,0)), hash3(i + vec3(1,0,0)), f.x),
+              mix(hash3(i + vec3(0,1,0)), hash3(i + vec3(1,1,0)), f.x), f.y),
+          mix(mix(hash3(i + vec3(0,0,1)), hash3(i + vec3(1,0,1)), f.x),
+              mix(hash3(i + vec3(0,1,1)), hash3(i + vec3(1,1,1)), f.x), f.y),
+          f.z
+        );
+      }
+      float fbm3(vec3 p) {
+        float v = 0.0;
+        float a = 0.5;
+        for (int i = 0; i < 4; i++) {
+          v += a * noise3(p);
+          p = p * 2.07 + vec3(1.3, -0.9, 0.7);
+          a *= 0.5;
+        }
+        return v;
+      }
+
+      void main() {
+        if (uVis <= 0.004) discard;
+        // 沿 0.50 rad 斜银河主轴建立 3D 星云坐标，全天球 360° 环游无缝连续！
+        vec3 d = normalize(vDir);
+        float c = cos(-0.50);
+        float s = sin(-0.50);
+        vec3 gd = vec3(d.x * c - d.y * s, d.x * s + d.y * c, d.z);
+
+        float t = uTime * 0.015;
+        vec3 q = gd * 2.15 + vec3(t, -t * 0.55, 0.0);
+        float w1 = fbm3(q);
+        float w2 = fbm3(q * 1.85 + vec3(w1 * 1.45, -w1 * 1.15, w1 * 0.75));
+        // 丝绒银河云气纤维（柔和拉长纹理，彻底告别生硬等高线描边环，还原真实韦伯望远镜深空云海！）
+        float streak = fbm3(vec3(gd.x * 1.65, gd.y * 4.4, gd.z * 2.2) + vec3(w1 * 1.25, -w2 * 0.95, t));
+        float velvetWisp = pow(smoothstep(0.28, 0.88, w2), 1.85) * pow(smoothstep(0.24, 0.84, streak), 1.55);
+
+        // 银河带纬向包络 + 真实深邃暗尘埃裂谷（留出大片静谧黑空衬托水晶神树与右侧烫金贺卡！）
+        float band = exp(-pow((gd.y - 0.08 * sin(gd.x * 3.0)) * 3.5, 2.0));
+        float dustRift = smoothstep(0.30, 0.78, fbm3(q * 2.4 + vec3(2.4, 0.5, -1.2)));
+        float cosmicMist = (band * 0.82 + 0.08) * pow(smoothstep(0.22, 0.86, w1), 1.45) * (0.38 + 0.62 * dustRift);
+
+        // 清澈纯正的丝绒深空色阶：午夜宝蓝 -> 紫罗兰星云 -> 冰青云丝 -> 极克制微暖星核
+        vec3 col = mix(uColA * 0.44, uColB * 0.68, smoothstep(0.26, 0.78, w2));
+        col += uColEdge * velvetWisp * (0.34 + band * 0.48) * (0.78 + uIntroBoost * 0.35);
+        col += mix(uColB, vec3(0.95, 0.50, 0.86), 0.45) * pow(w1 * w2, 2.3) * band * 0.52;
+        col += uColWarm * pow(velvetWisp * w1, 2.8) * band * 0.24;
+
+        float lum = (cosmicMist * 0.30 + velvetWisp * band * 0.24) * (1.0 + uIntroBoost * 0.38) * uVis;
+        if (lum < 0.002) discard;
+        gl_FragColor = vec4(col * lum, 1.0);
+      }
+    `,
+    side: THREE.BackSide,
+    transparent: true,
+    blending: THREE.AdditiveBlending,
+    depthWrite: false,
+  });
+  const nebulaDome = new THREE.Mesh(domeGeo, domeMat);
+  nebulaDome.renderOrder = -2;
+  group.add(nebulaDome);
+
   // ===== 1. 写实斜向银河星尘带（中左后方穿过树背斜贯右上，1:1 复刻原片 00:10 银河！） =====
   const milkyWayGroup = new THREE.Group();
   milkyWayGroup.position.set(-1.5, 3.5, -28);
   milkyWayGroup.rotation.z = 0.50;
   group.add(milkyWayGroup);
 
-  // 分层斑驳星云尘埃（2.2 升级：156 层韦伯深空级绚烂多彩星云：宝蓝/极光冰青/蔷薇星粉/月光紫/香槟金交织！）
+  // 分层澄澈星云薄纱（3.0 净化：彻底移除易发脏发暗的大块褐黄雾斑，改由宝蓝/紫晶/冰青/樱玫瑰清透薄纱衬托程序化深空星云穹顶！）
   const cloudSprites = [];
-  const cloudCount = 156;
+  const cloudCount = 112;
   for (let i = 0; i < cloudCount; i++) {
-    const isSecondaryStream = i >= 108;
+    const isSecondaryStream = i >= 80;
     const u = isSecondaryStream
-      ? ((i - 108) / 47 - 0.5) * 2.6
-      : (i / 107 - 0.5) * 2.65;
+      ? ((i - 80) / 31 - 0.5) * 2.5
+      : (i / 79 - 0.5) * 2.55;
     const isDustSpine = i % 3 === 0;
     const col = new THREE.Color();
     const pick = rand();
     let role = 0;
-    if (pick < 0.30) {
-      col.set('#2b6cf0'); // 皇家深空宝蓝
+    if (pick < 0.34) {
+      col.set('#2563eb'); // 澄澈深空宝蓝
       role = 0;
-    } else if (pick < 0.52) {
+    } else if (pick < 0.62) {
       col.set('#6d4aff'); // 宇宙紫晶星云
       role = 1;
-    } else if (pick < 0.70) {
+    } else if (pick < 0.84) {
       col.set('#38bdf8'); // 极光冰青星脊
       role = 2;
-    } else if (pick < 0.86) {
+    } else {
       col.set('#e879f9'); // 瑰丽蔷薇星云霞光
       role = 3;
-    } else {
-      col.set('#fbbf24'); // 暖香槟星河金核
-      role = 4;
     }
 
     const baseOp =
-      (isSecondaryStream ? 0.16 : isDustSpine ? 0.30 : 0.18) *
-      (0.60 + rand() * 0.62) *
-      (1.0 - Math.abs(u) * 0.14);
+      (isSecondaryStream ? 0.09 : isDustSpine ? 0.19 : 0.11) *
+      (0.58 + rand() * 0.56) *
+      (1.0 - Math.abs(u) * 0.18);
     const mat = new THREE.SpriteMaterial({
       map: nebulaTex,
       color: col,
@@ -62,22 +157,21 @@ export function createCosmosBackdrop({ starTex, glintTex, nebulaTex }) {
     });
     const sp = new THREE.Sprite(mat);
     if (isSecondaryStream) {
-      // 上下双翼绚丽星云霞带，填满开场水平镜头下的整个深空天幕！
       const upper = i % 2 === 0;
       sp.position.set(
-        u * 42.0 + (rand() - 0.5) * 4.5,
-        (upper ? 7.6 : -6.8) + Math.cos(u * 2.1) * 3.0 + (rand() - 0.5) * 4.2,
-        (rand() - 0.5) * 5.2
+        u * 40.0 + (rand() - 0.5) * 4.0,
+        (upper ? 7.2 : -6.4) + Math.cos(u * 2.1) * 2.8 + (rand() - 0.5) * 3.6,
+        (rand() - 0.5) * 5.0
       );
     } else {
       sp.position.set(
-        u * 42.0 + (rand() - 0.5) * 3.8,
-        Math.sin(u * 2.6) * 1.9 + (rand() - 0.5) * (isDustSpine ? 2.6 : 6.4),
-        (rand() - 0.5) * 4.5
+        u * 40.0 + (rand() - 0.5) * 3.4,
+        Math.sin(u * 2.6) * 1.7 + (rand() - 0.5) * (isDustSpine ? 2.2 : 5.4),
+        (rand() - 0.5) * 4.2
       );
     }
-    const s = (isDustSpine ? 5.8 : 11.2) + rand() * 8.4;
-    sp.scale.set(s * (1.52 + rand() * 0.5), s * (0.66 + rand() * 0.35), 1);
+    const s = (isDustSpine ? 4.8 : 9.0) + rand() * 6.5;
+    sp.scale.set(s * (1.48 + rand() * 0.45), s * (0.58 + rand() * 0.32), 1);
     milkyWayGroup.add(sp);
     cloudSprites.push({ mat, baseOp, role, origCol: col.clone() });
   }
@@ -530,26 +624,87 @@ export function createCosmosBackdrop({ starTex, glintTex, nebulaTex }) {
   bokehPoints.renderOrder = 7;
   group.add(bokehPoints);
 
+  // ===== 6. 3.0 升级：终章定格态偶发诗意深空远景流星（每 6~10 秒划过一抹纤细星痕，让定格画卷真正鲜活呼吸！） =====
+  const ambientMeteorDefs = [
+    { period: 7.8, offset: 2.1, dur: 1.05, sx: -14.5, sy: 11.2, sz: -18.5, ex: -3.2, ey: 6.4, ez: -16.5 },
+    { period: 10.6, offset: 6.4, dur: 0.95, sx: 13.8, sy: 12.0, sz: -20.0, ex: 3.6, ey: 7.2, ez: -18.0 },
+    { period: 13.4, offset: 9.8, dur: 1.15, sx: -16.0, sy: 9.6, sz: -22.0, ex: -5.4, ey: 4.8, ez: -19.5 },
+  ];
+  const ambientMeteors = ambientMeteorDefs.map((def) => {
+    const geo = new THREE.PlaneGeometry(1, 1);
+    const mat = new THREE.ShaderMaterial({
+      uniforms: {
+        uOpacity: { value: 0 },
+        uColor: { value: new THREE.Color('#e0f2fe') },
+      },
+      vertexShader: /* glsl */ `
+        varying vec2 vUv;
+        void main() {
+          vUv = uv;
+          gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0);
+        }
+      `,
+      fragmentShader: /* glsl */ `
+        uniform float uOpacity;
+        uniform vec3 uColor;
+        varying vec2 vUv;
+        void main() {
+          if (uOpacity <= 0.004) discard;
+          // 纤细流星针尖头部 (vUv.x -> 1) + 优雅指数消散彗尾 (vUv.x -> 0)
+          float along = pow(vUv.x, 2.2) * smoothstep(1.0, 0.92, vUv.x);
+          float crossD = abs(vUv.y - 0.5) * 2.0;
+          float core = exp(-crossD * crossD * 22.0);
+          float head = exp(-(pow((vUv.x - 0.93) * 14.0, 2.0) + crossD * crossD * 10.0));
+          vec3 col = mix(uColor, vec3(1.0), clamp(core * 0.65 + head * 0.9, 0.0, 1.0));
+          float alpha = (along * core * 0.85 + head * 0.95) * uOpacity;
+          if (alpha < 0.003) discard;
+          gl_FragColor = vec4(col * 1.35, clamp(alpha, 0.0, 0.95));
+        }
+      `,
+      transparent: true,
+      blending: THREE.AdditiveBlending,
+      depthWrite: false,
+      side: THREE.DoubleSide,
+    });
+    const mesh = new THREE.Mesh(geo, mat);
+    mesh.rotation.z = Math.atan2(def.ey - def.sy, def.ex - def.sx);
+    mesh.visible = false;
+    mesh.renderOrder = 2;
+    group.add(mesh);
+    return { ...def, mesh, mat };
+  });
+
   function applyPalette(palette) {
+    domeMat.uniforms.uColA.value.copy(palette.skyA);
+    domeMat.uniforms.uColB.value.copy(palette.skyB);
+    domeMat.uniforms.uColEdge.value.copy(palette.canopyEdge);
+    domeMat.uniforms.uColWarm.value.copy(palette.wishTint);
+
     for (let i = 0; i < cloudSprites.length; i++) {
       const item = cloudSprites[i];
       if (item.role === 0) item.mat.color.copy(palette.skyA);
       else if (item.role === 1) item.mat.color.copy(palette.skyB);
       else if (item.role === 2) item.mat.color.copy(item.origCol).lerp(palette.canopyEdge, 0.45);
-      else if (item.role === 3) item.mat.color.copy(item.origCol).lerp(palette.aurora, 0.35);
-      else item.mat.color.copy(item.origCol).lerp(palette.wishTint, 0.45);
+      else item.mat.color.copy(item.origCol).lerp(palette.aurora, 0.35);
     }
     auroraMat.uniforms.uColA.value.copy(palette.skyA);
     auroraMat.uniforms.uColB.value.copy(palette.aurora);
     auroraMat.uniforms.uColC.value.copy(palette.wishTint);
     bkMat.uniforms.uColWarm.value.copy(palette.wishTint);
     bkMat.uniforms.uColCool.value.copy(palette.canopyEdge);
+    for (let i = 0; i < ambientMeteors.length; i++) {
+      ambientMeteors[i].mat.uniforms.uColor.value.copy(i % 2 === 0 ? palette.canopyEdge : palette.wishTint);
+    }
   }
 
   function update(t, warpAmount, cosmosVis = 1.0, wishBoost = 0.0, finaleVis = 0.0, introSplendor = 0.0) {
     // 00:00 起即铺陈深邃璀璨星幕，02:45 大爆炸瞬间绚烂星河全幕盛放！
     group.visible = cosmosVis > 0.003;
     if (!group.visible) return;
+
+    domeMat.uniforms.uTime.value = t;
+    domeMat.uniforms.uIntroBoost.value = introSplendor;
+    domeMat.uniforms.uVis.value = cosmosVis * (0.95 + wishBoost * 0.28);
 
     mwMat.uniforms.uTime.value = t;
     mwMat.uniforms.uVis.value = cosmosVis * (1.0 + wishBoost * 0.25 + introSplendor * 0.22);
@@ -561,13 +716,12 @@ export function createCosmosBackdrop({ starTex, glintTex, nebulaTex }) {
     hMat.uniforms.uVis.value = cosmosVis * (1.0 + wishBoost * 0.32 + introSplendor * 0.22);
     for (let i = 0; i < cloudSprites.length; i++) {
       const item = cloudSprites[i];
-      // 开场 00:00~04:50 增强蔷薇/冰青/香槟星云绚烂感，终章柔和收束凸显高定圣诞树！
-      const roleBoost = item.role >= 2 ? 1.0 + introSplendor * 0.65 : 1.0 + introSplendor * 0.32;
-      item.mat.opacity = item.baseOp * cosmosVis * roleBoost * (1.0 + wishBoost * 0.28);
+      const roleBoost = item.role >= 2 ? 1.0 + introSplendor * 0.55 : 1.0 + introSplendor * 0.28;
+      item.mat.opacity = item.baseOp * cosmosVis * roleBoost * (1.0 + wishBoost * 0.26);
     }
 
     // 极光幕帘在终章优雅展开，并在开场 00:00~04:50 也以极柔和深空流光轻抚天穹！
-    const auroraAct = Math.max(finaleVis, introSplendor * 0.72);
+    const auroraAct = Math.max(finaleVis, introSplendor * 0.65);
     auroraMesh.visible = auroraAct > 0.004;
     if (auroraMesh.visible) {
       auroraMat.uniforms.uTime.value = t;
@@ -578,6 +732,29 @@ export function createCosmosBackdrop({ starTex, glintTex, nebulaTex }) {
     if (bokehPoints.visible) {
       bkMat.uniforms.uTime.value = t;
       bkMat.uniforms.uVis.value = finaleVis * cosmosVis * (1.0 + wishBoost * 0.35);
+    }
+
+    // 终章无尽定格时（t >= 15.0），远景深空每数秒优雅划过一抹克制流星！
+    const meteorActive = finaleVis > 0.7 && t > 15.2;
+    for (let i = 0; i < ambientMeteors.length; i++) {
+      const m = ambientMeteors[i];
+      if (!meteorActive) {
+        m.mesh.visible = false;
+        continue;
+      }
+      const phase = ((t - 15.2 + m.offset) % m.period) / m.dur;
+      if (phase > 0.0 && phase < 1.0) {
+        m.mesh.visible = true;
+        const px = m.sx + (m.ex - m.sx) * phase;
+        const py = m.sy + (m.ey - m.sy) * phase;
+        const pz = m.sz + (m.ez - m.sz) * phase;
+        m.mesh.position.set(px, py, pz);
+        const env = Math.sin(phase * Math.PI);
+        m.mesh.scale.set(2.4 + env * 2.8, 0.10, 1);
+        m.mat.uniforms.uOpacity.value = env * 0.72 * finaleVis;
+      } else {
+        m.mesh.visible = false;
+      }
     }
   }
 
